@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from hominy.main import api as base
 from hominy.organization import schemas
 from hominy.organization.models import Organization
-from hominy.place.models import Place
 from hominy.webpage.models import Webpage
 
 #
@@ -21,9 +20,6 @@ ORGANIZATION = base.Resource(
     refs={
         "webpage_uuid": ("webpage", Webpage),
         "user_webpage_uuid": ("user_webpage", Webpage),
-    },
-    list_refs={
-        "place_uuids": ("places", Place),
     },
 )
 

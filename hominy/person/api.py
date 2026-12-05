@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from hominy.main import api as base
 from hominy.person import schemas
 from hominy.person.models import Person
-from hominy.place.models import Place
 
 #
 # Person
@@ -17,9 +16,6 @@ PERSON = base.Resource(
     Person,
     schemas.PersonIn,
     schemas.PersonRead,
-    list_refs={
-        "place_uuids": ("places", Place),
-    },
 )
 
 

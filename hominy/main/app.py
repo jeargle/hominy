@@ -6,17 +6,22 @@ Routes are thin wrappers around the CRUD functions in each package's
 ``api.py``.
 """
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, status
+from fastapi import APIRouter, FastAPI, Query, status
 from fastapi.responses import RedirectResponse
 
 from hominy.datafile.app import router as datafile_router
+from hominy.identifier.app import router as identifier_router
+from hominy.importer.app import router as importer_router
 from hominy.main import api, schemas
 from hominy.main.web import SessionDep, add_error_handlers
 from hominy.organization.app import router as organization_router
 from hominy.person.app import router as person_router
 from hominy.place.app import router as place_router
+from hominy.project.app import router as project_router
+from hominy.relationship.app import router as relationship_router
 from hominy.webpage.app import router as webpage_router
 
 #
@@ -24,6 +29,30 @@ from hominy.webpage.app import router as webpage_router
 #
 
 elements_router = APIRouter(prefix="/elements", tags=["elements"])
+
+
+@elements_router.get("", response_model=list[schemas.ElementRead])
+def search_elements(
+    session: SessionDep,
+    q: Annotated[str | None, Query(description="Substring match on name")] = None,
+    type: Annotated[str | None, Query(description="Element type")] = None,
+    project: Annotated[UUID | None, Query(description="Project UUID")] = None,
+    identifier: Annotated[
+        str | None, Query(description="Substring match on an identifier value")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """Search elements of every type. Filters combine with AND."""
+    return api.request_elements(
+        session,
+        q=q,
+        type=type,
+        project_uuid=project,
+        identifier=identifier,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @elements_router.get("/{uuid}", response_model=schemas.ElementRead)
@@ -46,6 +75,20 @@ def create_note(uuid: UUID, body: schemas.NoteIn, session: SessionDep):
     return api.create_note(session, uuid, body.text)
 
 
+@elements_router.get("/{uuid}/sources", response_model=list[schemas.SourceRead])
+def list_sources(uuid: UUID, session: SessionDep):
+    return api.request_sources(session, uuid)
+
+
+@elements_router.post(
+    "/{uuid}/sources",
+    response_model=schemas.SourceRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_source(uuid: UUID, body: schemas.SourceIn, session: SessionDep):
+    return api.create_source(session, uuid, **body.model_dump(exclude_unset=True))
+
+
 notes_router = APIRouter(prefix="/notes", tags=["notes"])
 
 
@@ -64,6 +107,24 @@ def delete_note(note_id: int, session: SessionDep):
     api.delete_note(session, note_id)
 
 
+sources_router = APIRouter(prefix="/sources", tags=["sources"])
+
+
+@sources_router.get("/{source_id}", response_model=schemas.SourceRead)
+def get_source(source_id: int, session: SessionDep):
+    return api.request_source(session, source_id)
+
+
+@sources_router.patch("/{source_id}", response_model=schemas.SourceRead)
+def update_source(source_id: int, body: schemas.SourceIn, session: SessionDep):
+    return api.update_source(session, source_id, **body.model_dump(exclude_unset=True))
+
+
+@sources_router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_source(source_id: int, session: SessionDep):
+    api.delete_source(session, source_id)
+
+
 #
 # Application
 #
@@ -71,7 +132,7 @@ def delete_note(note_id: int, session: SessionDep):
 app = FastAPI(
     title="hominy",
     description="Simple OSINT database for people, online accounts, and organizations.",
-    version="0.2.0",
+    version="0.3.0",
 )
 add_error_handlers(app)
 
@@ -82,8 +143,13 @@ for router in [
     organization_router,
     person_router,
     datafile_router,
+    identifier_router,
+    relationship_router,
+    project_router,
+    importer_router,
     elements_router,
     notes_router,
+    sources_router,
 ]:
     api_router.include_router(router)
 app.include_router(api_router)

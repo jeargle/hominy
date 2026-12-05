@@ -1,0 +1,95 @@
+"""CRUD functions for Identifier."""
+
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from hominy.identifier import schemas
+from hominy.identifier.models import Identifier, normalize
+from hominy.main import api as base
+
+#
+# Identifier
+#
+
+
+def _normalize(obj: Identifier, data: dict) -> dict:
+    """Normalize kind/value; name defaults to the value."""
+    if "kind" in data or "value" in data:
+        kind, value = normalize(
+            data.get("kind", obj.kind), data.get("value", obj.value)
+        )
+        if obj.name in (None, obj.value) and "name" not in data:
+            data["name"] = value
+        data["kind"], data["value"] = kind, value
+    return data
+
+
+IDENTIFIER = base.Resource(
+    Identifier,
+    schemas.IdentifierIn,
+    schemas.IdentifierRead,
+    required=("kind", "value"),
+    prepare=_normalize,
+)
+
+
+def create_identifier(session: Session, **values) -> dict:
+    """Create an Identifier, e.g. ``create_identifier(s, kind="email",
+    value="jd@example.com")``. The value is normalized; an identifier that
+    already exists raises ``DuplicateError`` (see ``find_or_create_identifier``).
+    """
+    return base.create(session, IDENTIFIER, values)
+
+
+def request_identifier(session: Session, uuid: UUID | str) -> dict:
+    return base.request_one(session, IDENTIFIER, uuid)
+
+
+def request_identifiers(
+    session: Session,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    kind: str | None = None,
+) -> list[dict]:
+    """List Identifiers; ``q`` filters by a substring of the value (or name),
+    ``kind`` by kind."""
+    stmt = select(Identifier).order_by(Identifier.id).limit(limit).offset(offset)
+    if q:
+        stmt = stmt.where(
+            Identifier.value.ilike(f"%{q}%") | Identifier.name.ilike(f"%{q}%")
+        )
+    if kind:
+        stmt = stmt.where(Identifier.kind == kind.strip().lower())
+    return [IDENTIFIER.as_dict(obj) for obj in session.scalars(stmt)]
+
+
+def update_identifier(session: Session, uuid: UUID | str, **values) -> dict:
+    """Update only the given fields of an Identifier."""
+    return base.update(session, IDENTIFIER, uuid, values)
+
+
+def delete_identifier(session: Session, uuid: UUID | str) -> None:
+    base.delete(session, IDENTIFIER, uuid)
+
+
+def lookup_identifier(session: Session, kind: str, value: str) -> Identifier | None:
+    """The Identifier for ``(kind, value)`` after normalization, or None."""
+    kind, value = normalize(kind, value)
+    return session.scalar(
+        select(Identifier).where(Identifier.kind == kind, Identifier.value == value)
+    )
+
+
+def find_or_create_identifier(session: Session, kind: str, value: str) -> Identifier:
+    """Existing Identifier for ``(kind, value)``, or a new one (added to the
+    session, not committed). Returns the ORM object."""
+    identifier = lookup_identifier(session, kind, value)
+    if identifier is None:
+        kind, value = normalize(kind, value)
+        identifier = Identifier(kind=kind, value=value, name=value)
+        session.add(identifier)
+        session.flush()
+    return identifier

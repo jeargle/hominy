@@ -1,0 +1,4 @@
+username,name,url_main,url_user,exists,http_status,response_time_s
+jdoe,GitHub,https://www.github.com/,https://www.github.com/jdoe,Claimed,200,0.31
+jdoe,Pinterest,https://www.pinterest.com/,https://www.pinterest.com/jdoe/,Available,404,0.52
+jdoe,Reddit,https://www.reddit.com/,https://www.reddit.com/user/jdoe,Claimed,200,0.4
