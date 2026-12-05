@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Graph: {{ label_of(element) }}{% endblock %}
+{% block head %}<script src="/static/vendor/d3-7.9.2.min.js"></script>{% endblock %}
+{% block content %}
+<div class="section-head">
+  <h1>Graph: <a id="graph-title" href="{{ element_url(element) }}">{{ label_of(element) }}</a></h1>
+  <form class="filters" id="graph-controls" onsubmit="return false">
+    <label>Depth
+      <select name="depth" id="graph-depth">
+        {% for d in range(1, 5) %}<option{% if d == depth %} selected{% endif %}>{{ d }}</option>{% endfor %}
+      </select>
+    </label>
+  </form>
+</div>
+<fieldset class="type-toggles" id="type-toggles">
+  <legend>Show</legend>
+  {% for t in graph_types %}
+  <label><input type="checkbox" value="{{ t.type }}" checked> <span class="dot type-{{ t.type }}"></span>{{ t.label_plural }}</label>
+  {% endfor %}
+</fieldset>
+<div class="graph-wrap">
+  <svg id="graph" role="img" aria-label="Connections around {{ label_of(element) }}"></svg>
+  <aside class="graph-panel" id="graph-panel" aria-live="polite">
+    <p class="muted">Click a node to center on it. Double-click to open it.</p>
+  </aside>
+</div>
+<p class="muted" id="graph-status"></p>
+<details>
+  <summary>Table view</summary>
+  <div id="graph-table"></div>
+</details>
+<script>
+  window.HOMINY_GRAPH = {{ graph_meta|tojson }};
+</script>
+<script src="/static/graph.js"></script>
+{% endblock %}

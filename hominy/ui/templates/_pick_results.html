@@ -1,0 +1,5 @@
+{% for e in results %}
+<label class="pick"><input type="radio" name="{{ field }}" value="{{ e.uuid }}" required> <span class="dot type-{{ e.type }}"></span>{{ label_of(e) }} <span class="muted">{{ BY_TYPE[e.type].label if e.type in BY_TYPE else e.type }}</span></label>
+{% else %}
+<p class="muted">No matches.</p>
+{% endfor %}

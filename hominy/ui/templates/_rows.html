@@ -1,0 +1,46 @@
+{% macro cell(row, col) -%}
+  {%- set value = row[col.key] -%}
+  {%- if col.key.endswith("_uuid") -%}
+    {%- if value -%}{%- set el = names.get(value) -%}<a href="{{ element_url(el) if el else '/elements/' ~ value }}">{{ label_of(el) }}</a>{%- endif -%}
+  {%- elif col.key == "url" and value -%}
+    <a href="{{ value }}" rel="noreferrer noopener" target="_blank">{{ value }}</a>
+  {%- else -%}
+    {{ value if value is not none else "" }}
+  {%- endif -%}
+{%- endmacro %}
+{% if rows %}
+<table class="library">
+  <thead>
+    <tr>
+      {% if uitype.type != "relationship" %}<th>Name</th>{% endif %}
+      {% for col in uitype.columns %}<th>{{ col.label }}</th>{% endfor %}
+      <th class="right">Updated</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      {% if uitype.type != "relationship" %}<td><a href="{{ element_url(row) }}">{{ label_of(row) }}</a></td>{% endif %}
+      {% for col in uitype.columns %}
+        {% if uitype.type == "relationship" and col.key == "kind" %}
+        <td><a href="{{ element_url(row) }}">{{ row.kind }}</a></td>
+        {% else %}
+        <td>{{ cell(row, col) }}</td>
+        {% endif %}
+      {% endfor %}
+      <td class="right muted">{{ row.updated_at|datetime }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">{% if q or kind %}No {{ uitype.label_plural.lower() }} match.{% else %}No {{ uitype.label_plural.lower() }} yet.{% endif %}</p>
+{% endif %}
+{% if offset or has_next %}
+<nav class="pager">
+  {% set base = "/" ~ uitype.plural ~ "?q=" ~ (q|urlencode) ~ "&kind=" ~ (kind|urlencode) %}
+  {% if offset %}<a href="{{ base }}&offset={{ [offset - page_size, 0]|max }}">← Previous</a>{% endif %}
+  <span class="muted">{{ offset + 1 }}–{{ offset + rows|length }}</span>
+  {% if has_next %}<a href="{{ base }}&offset={{ offset + page_size }}">Next →</a>{% endif %}
+</nav>
+{% endif %}

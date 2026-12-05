@@ -89,3 +89,27 @@ class SourceRead(BaseModel):
     datafile_uuid: RefUUID = Field(None, validation_alias="datafile")
     description: str | None
     created_at: datetime
+
+
+# Graph (neighbourhood of an element)
+
+
+class GraphNode(BaseModel):
+    uuid: UUID
+    type: str
+    name: str | None
+    depth: int
+
+
+class GraphEdge(BaseModel):
+    source: UUID
+    target: UUID
+    kind: str
+    uuid: UUID | None = Field(None, description="The Relationship, if the edge is one")
+
+
+class GraphRead(BaseModel):
+    center: UUID
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    truncated: bool

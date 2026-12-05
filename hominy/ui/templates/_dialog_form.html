@@ -1,0 +1,15 @@
+{% from "_fields.html" import render_fields, render_link %}
+<form class="edit" method="post" action="/{{ uitype.plural }}/new"
+      hx-post="/{{ uitype.plural }}/new" hx-target="#dialog">
+  <div class="dialog-head">
+    <h2>New {{ uitype.label.lower() }}</h2>
+    <button type="button" class="link-button" data-close-dialog aria-label="Close">✕</button>
+  </div>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {{ render_fields(fields, values, names, "d") }}
+  {{ render_link(link, link_values|default({}), kinds) }}
+  <div class="actions">
+    <button class="primary">Create</button>
+    <button type="button" data-close-dialog>Cancel</button>
+  </div>
+</form>

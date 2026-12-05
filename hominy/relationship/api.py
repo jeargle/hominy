@@ -81,3 +81,12 @@ def update_relationship(session: Session, uuid: UUID | str, **values) -> dict:
 
 def delete_relationship(session: Session, uuid: UUID | str) -> None:
     base.delete(session, RELATIONSHIP, uuid)
+
+
+def request_relationship_kinds(session: Session) -> list[str]:
+    """Every relationship kind in use, sorted."""
+    return list(
+        session.scalars(
+            select(Relationship.kind).distinct().order_by(Relationship.kind)
+        )
+    )

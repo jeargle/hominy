@@ -1,0 +1,56 @@
+{% macro render_fields(fields, values, names, id_prefix="f") %}
+{% for f in fields %}
+{% set fid = id_prefix ~ "-" ~ f.name %}
+{% set value = values.get(f.name, "") or "" %}
+<div class="field">
+  {% if f.widget == "element" %}
+  <span class="label">{{ f.label }}{% if f.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</span>
+  {% with field=f.name, current=names.get(value), label=f.label %}{% include "_picker.html" %}{% endwith %}
+  {% else %}
+  <label for="{{ fid }}">{{ f.label }}{% if f.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+  {% if f.widget == "textarea" %}
+  <textarea id="{{ fid }}" name="{{ f.name }}" rows="4">{{ value }}</textarea>
+  {% elif f.widget == "select" %}
+  <select id="{{ fid }}" name="{{ f.name }}">
+    <option value="">(none)</option>
+    {% for v, text in f.options %}<option value="{{ v }}"{% if v == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>
+  {% else %}
+  <input id="{{ fid }}" name="{{ f.name }}" value="{{ value }}"
+         type="{{ 'number' if f.widget == 'number' else 'date' if f.widget == 'date' else 'text' }}"
+         {% if f.step %}step="{{ f.step }}"{% endif %}
+         {% if f.required %}required{% endif %}
+         {% if f.suggestions %}list="{{ fid }}-list"{% endif %}>
+  {% if f.suggestions %}<datalist id="{{ fid }}-list">{% for s in f.suggestions %}<option value="{{ s }}">{% endfor %}</datalist>{% endif %}
+  {% endif %}
+  {% endif %}
+  {% if f.help %}<small class="muted">{{ f.help }}</small>{% endif %}
+</div>
+{% endfor %}
+{% endmacro %}
+
+{% macro render_link(link, link_values, kinds) %}
+{% if link %}
+<fieldset class="link">
+  <legend>Link to {{ label_of(link) }}</legend>
+  <input type="hidden" name="link_uuid" value="{{ link.uuid }}">
+  {% if link.type == "project" %}
+  <p class="muted">The new record joins this project.</p>
+  {% else %}
+  <div class="field">
+    <label for="link-kind">Relationship</label>
+    <input id="link-kind" name="link_kind" value="{{ link_values.kind }}" list="link-kinds" placeholder="e.g. knows, works_for">
+    <datalist id="link-kinds">{% for k in kinds %}<option value="{{ k }}">{% endfor %}</datalist>
+    <small class="muted">Leave empty to add no relationship.</small>
+  </div>
+  <div class="field">
+    <label for="link-direction">Direction</label>
+    <select id="link-direction" name="link_direction">
+      <option value="from"{% if link_values.direction == "from" %} selected{% endif %}>{{ label_of(link) }} → new record</option>
+      <option value="to"{% if link_values.direction == "to" %} selected{% endif %}>new record → {{ label_of(link) }}</option>
+    </select>
+  </div>
+  {% endif %}
+</fieldset>
+{% endif %}
+{% endmacro %}

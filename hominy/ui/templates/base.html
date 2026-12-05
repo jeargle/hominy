@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}hominy{% endblock %} · hominy</title>
+  <link rel="stylesheet" href="/static/hominy.css">
+  <script src="/static/vendor/htmx-2.0.11.min.js"></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">hominy</a>
+    <nav>
+      {% for t in TYPES %}
+        <a href="/{{ t.plural }}"{% if uitype is defined and uitype.type == t.type %} aria-current="page"{% endif %}>{{ t.label_plural }}</a>
+      {% endfor %}
+      <a href="/graph">Graph</a>
+    </nav>
+    <form class="topsearch" action="/search" method="get" role="search">
+      <input type="search" name="q" placeholder="Search names and identifiers" aria-label="Search" value="{{ q if q is defined and request.url.path == '/search' else '' }}">
+    </form>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <dialog id="dialog" aria-label="Form"></dialog>
+  <script>
+    // Open the dialog when HTMX loads a form into it; close on Escape/Cancel.
+    document.body.addEventListener("htmx:afterSwap", function (e) {
+      var d = document.getElementById("dialog");
+      if (e.detail.target === d && !d.open) d.showModal();
+    });
+    document.body.addEventListener("click", function (e) {
+      if (e.target.matches("[data-close-dialog]")) document.getElementById("dialog").close();
+    });
+  </script>
+</body>
+</html>

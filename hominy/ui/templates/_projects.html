@@ -1,0 +1,26 @@
+<section class="box" id="projects">
+  <h2>Projects <span class="muted">{{ s.member_of|length }}</span></h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <ul class="plain">
+    {% for u in s.member_of %}{% set p = s.projects.get(u) %}
+    <li>
+      <a href="{{ element_url(p) }}">{{ label_of(p) }}</a>
+      <form class="inline" method="post" action="/elements/{{ s.element_uuid }}/projects/{{ u }}/delete"
+            hx-post="/elements/{{ s.element_uuid }}/projects/{{ u }}/delete" hx-target="#projects" hx-swap="outerHTML">
+        <button class="link-button" aria-label="Remove from {{ label_of(p) }}">remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if s.all_projects %}
+  <form method="post" action="/elements/{{ s.element_uuid }}/projects" class="row"
+        hx-post="/elements/{{ s.element_uuid }}/projects" hx-target="#projects" hx-swap="outerHTML">
+    <select name="project_uuid" aria-label="Project">
+      {% for p in s.all_projects %}<option value="{{ p.uuid }}">{{ label_of(p) }}</option>{% endfor %}
+    </select>
+    <button>Add to project</button>
+  </form>
+  {% elif not s.member_of %}
+  <p class="muted">No projects yet. <a href="/projects/new">Create one</a>.</p>
+  {% endif %}
+</section>

@@ -15,13 +15,13 @@ Functions take a SQLAlchemy session first, commit their changes, and return
 plain dicts (UUIDs as ``uuid.UUID``, timestamps as aware ``datetime``).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import select, union
+from sqlalchemy import func, select, union
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -241,6 +241,150 @@ def request_elements(
         )
         stmt = stmt.where(Element.id.in_(select(ids.subquery())))
     return [_element_dict(obj) for obj in session.scalars(stmt)]
+
+
+def request_elements_by_uuid(
+    session: Session, uuids: Iterable[UUID | str]
+) -> dict[UUID, dict]:
+    """Common fields of several elements at once, keyed by UUID. Unknown
+    UUIDs are left out."""
+    wanted = {UUID(str(u)) for u in uuids if u}
+    if not wanted:
+        return {}
+    stmt = select(Element).where(Element.uuid.in_(wanted))
+    return {obj.uuid: _element_dict(obj) for obj in session.scalars(stmt)}
+
+
+def count_elements(session: Session) -> dict[str, int]:
+    """Number of elements of each type, e.g. ``{"person": 3, "place": 1}``."""
+    stmt = select(Element.type, func.count()).group_by(Element.type)
+    return dict(session.execute(stmt).all())
+
+
+def request_graph(
+    session: Session,
+    uuid: UUID | str,
+    depth: int = 1,
+    max_nodes: int = 300,
+) -> dict:
+    """The neighbourhood of an element, as nodes and edges.
+
+    Follows relationships and the direct links between elements (account to
+    platform, identifier, person and organization; platform to organization;
+    organization to its webpages; project to members; data file to elements)
+    out to ``depth`` steps. Relationships are edges, never nodes; asking for
+    the graph of a relationship centers it on its ``from`` element.
+
+    Returns ``{"center": uuid, "nodes": [...], "edges": [...],
+    "truncated": bool}``. Each node has ``uuid``, ``type``, ``name`` and
+    ``depth`` (steps from the center); each edge has ``source`` and
+    ``target`` (UUIDs), ``kind``, and ``uuid`` (the Relationship's, or None
+    for a direct link). Expansion stops once ``max_nodes`` is reached.
+    """
+    from hominy.datafile.models import datafile_element
+    from hominy.organization.models import Organization
+    from hominy.project.models import project_element
+    from hominy.relationship.models import Relationship
+    from hominy.webpage.models import Account, Platform
+
+    center = get_element(session, Element, uuid)
+    if isinstance(center, Relationship):
+        center = center.from_element
+
+    rel = Relationship.__table__
+    acc = Account.__table__
+    plat = Platform.__table__
+    org = Organization.__table__
+    proj = project_element
+    df = datafile_element
+    relationship_ids = select(rel.c.id)
+
+    # (from column, to column, kind) for each direct link
+    links = [
+        (acc.c.person_id, acc.c.id, "has_account"),
+        (acc.c.organization_id, acc.c.id, "has_account"),
+        (acc.c.id, acc.c.platform_id, "on"),
+        (acc.c.id, acc.c.identifier_id, "username"),
+        (plat.c.id, plat.c.organization_id, "run_by"),
+        (org.c.id, org.c.webpage_id, "website"),
+        (org.c.id, org.c.user_webpage_id, "user_pages"),
+        (proj.c.project_id, proj.c.element_id, "includes"),
+        (df.c.datafile_id, df.c.element_id, "about"),
+    ]
+
+    depths = {center.id: 0}
+    edges: dict[tuple, tuple] = {}
+    frontier = {center.id}
+    truncated = False
+    for step in range(1, max(depth, 0) + 1):
+        if not frontier:
+            break
+        found: list[tuple] = []
+        for row in session.execute(
+            select(rel.c.from_id, rel.c.to_id, rel.c.kind, rel.c.id).where(
+                rel.c.from_id.in_(frontier) | rel.c.to_id.in_(frontier)
+            )
+        ):
+            found.append(tuple(row))
+        for src, dst, kind in links:
+            stmt = select(src, dst).where(
+                src.is_not(None),
+                dst.is_not(None),
+                src.in_(frontier) | dst.in_(frontier),
+                src.not_in(relationship_ids),
+                dst.not_in(relationship_ids),
+            )
+            for a, b in session.execute(stmt):
+                found.append((a, b, kind, None))
+        next_frontier = set()
+        for a, b, kind, rel_id in found:
+            for node in (a, b):
+                if node not in depths:
+                    if len(depths) >= max_nodes:
+                        truncated = True
+                        break
+                    depths[node] = step
+                    next_frontier.add(node)
+            if a in depths and b in depths:
+                edges[(a, b, kind, rel_id)] = (a, b, kind, rel_id)
+        frontier = next_frontier
+        if truncated:
+            break
+
+    objs = {
+        obj.id: obj
+        for obj in session.scalars(select(Element).where(Element.id.in_(depths)))
+    }
+    rel_uuids = dict(
+        session.execute(
+            select(Element.id, Element.uuid).where(
+                Element.id.in_([e[3] for e in edges.values() if e[3] is not None])
+            )
+        ).all()
+    )
+    nodes = [
+        {
+            "uuid": objs[i].uuid,
+            "type": objs[i].type,
+            "name": objs[i].name,
+            "depth": d,
+        }
+        for i, d in sorted(depths.items(), key=lambda item: (item[1], item[0]))
+    ]
+    return {
+        "center": center.uuid,
+        "nodes": nodes,
+        "edges": [
+            {
+                "source": objs[a].uuid,
+                "target": objs[b].uuid,
+                "kind": kind,
+                "uuid": rel_uuids.get(rel_id),
+            }
+            for a, b, kind, rel_id in edges.values()
+        ],
+        "truncated": truncated,
+    }
 
 
 #

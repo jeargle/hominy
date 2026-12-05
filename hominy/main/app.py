@@ -1,6 +1,7 @@
 """FastAPI application.
 
-Run locally with ``uv run uvicorn hominy.main.app:app --reload``.
+Run locally with ``uv run uvicorn hominy.main.app:app --reload``; the web UI
+is at http://127.0.0.1:8000/ and the JSON API under ``/api``.
 
 Routes are thin wrappers around the CRUD functions in each package's
 ``api.py``.
@@ -10,7 +11,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, Query, status
-from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from hominy.datafile.app import router as datafile_router
 from hominy.identifier.app import router as identifier_router
@@ -22,6 +23,8 @@ from hominy.person.app import router as person_router
 from hominy.place.app import router as place_router
 from hominy.project.app import router as project_router
 from hominy.relationship.app import router as relationship_router
+from hominy.ui.app import STATIC_DIR
+from hominy.ui.app import router as ui_router
 from hominy.webpage.app import router as webpage_router
 
 #
@@ -59,6 +62,17 @@ def search_elements(
 def get_element(uuid: UUID, session: SessionDep):
     """Get the common fields of any element, whatever its type."""
     return api.request_element(session, uuid)
+
+
+@elements_router.get("/{uuid}/graph", response_model=schemas.GraphRead)
+def get_graph(
+    uuid: UUID,
+    session: SessionDep,
+    depth: Annotated[int, Query(ge=0, le=4)] = 1,
+    max_nodes: Annotated[int, Query(ge=1, le=2000)] = 300,
+):
+    """Nodes and edges around an element, ``depth`` steps out."""
+    return api.request_graph(session, uuid, depth=depth, max_nodes=max_nodes)
 
 
 @elements_router.get("/{uuid}/notes", response_model=list[schemas.NoteRead])
@@ -132,7 +146,7 @@ def delete_source(source_id: int, session: SessionDep):
 app = FastAPI(
     title="hominy",
     description="Simple OSINT database for people, online accounts, and organizations.",
-    version="0.3.0",
+    version="0.4.0",
 )
 add_error_handlers(app)
 
@@ -155,7 +169,6 @@ for router in [
 app.include_router(api_router)
 
 
-@app.get("/", include_in_schema=False)
-def index():
-    # Until the HTML UI exists (phase 3), send visitors to the API docs.
-    return RedirectResponse("/docs")
+# The web UI. Its routes include catch-alls like /{plural}, so it goes last.
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(ui_router)
