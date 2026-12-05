@@ -82,11 +82,15 @@ with SessionLocal() as session:
     )
 
     github = create_platform(
-        session, name="GitHub", url="https://github.com",
+        session,
+        name="GitHub",
+        url="https://github.com",
         profile_url="https://github.com/{}",
     )
     create_account(
-        session, username="jdoe", platform_uuid=github["uuid"],
+        session,
+        username="jdoe",
+        platform_uuid=github["uuid"],
         person_uuid=jd["uuid"],
     )  # url filled in from profile_url
 
@@ -155,9 +159,9 @@ from hominy.importer.api import import_maigret, import_sherlock
 with SessionLocal() as session:
     with open("reports/report_jdoe_simple.json") as f:  # maigret --json simple
         import_maigret(session, f.read(), project_uuid=case["uuid"])
-    with open("jdoe.csv") as f:                          # sherlock --csv
+    with open("jdoe.csv") as f:  # sherlock --csv
         import_sherlock(session, f.read(), person_uuid=jd["uuid"])
-    with open("jdoe.txt") as f:                          # sherlock's default output
+    with open("jdoe.txt") as f:  # sherlock's default output
         import_sherlock(session, f.read(), username="jdoe")
 ```
 
