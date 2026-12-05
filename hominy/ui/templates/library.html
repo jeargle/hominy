@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ uitype.label_plural }}{% endblock %}
+{% block content %}
+<div class="section-head">
+  <h1><span class="dot type-{{ uitype.type }}"></span>{{ uitype.label_plural }}</h1>
+  <a class="button primary" href="/{{ uitype.plural }}/new">New {{ uitype.label.lower() }}</a>
+</div>
+<p class="muted">{{ uitype.blurb }}</p>
+<form class="filters" action="/{{ uitype.plural }}" method="get"
+      hx-get="/{{ uitype.plural }}" hx-target="#rows" hx-push-url="true"
+      hx-trigger="input changed delay:300ms from:input, change from:select, submit">
+  <input type="search" name="q" value="{{ q }}" placeholder="Filter by {{ 'value' if uitype.type == 'identifier' else 'name' }}" aria-label="Filter {{ uitype.label_plural }}">
+  {% if uitype.filter_param %}
+  <select name="kind" aria-label="Kind">
+    <option value="">Any kind</option>
+    {% for k in kinds %}<option{% if k == kind %} selected{% endif %}>{{ k }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <noscript><button>Filter</button></noscript>
+</form>
+<div id="rows">{% include "_rows.html" %}</div>
+{% endblock %}

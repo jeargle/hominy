@@ -1,0 +1,17 @@
+{% if q %}
+  {% if groups %}
+    {% for t, items in groups %}
+    <h2><span class="dot type-{{ t.type }}"></span>{{ t.label_plural }} <span class="muted">{{ items|length }}</span></h2>
+    <ul class="plain">
+      {% for e in items %}
+      <li>
+        <a href="{{ '/graph/' ~ e.uuid if to == 'graph' else element_url(e) }}">{{ label_of(e) }}</a>
+        {% if e.description %}<span class="muted">{{ e.description|truncate(80) }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  {% else %}
+    <p class="muted">Nothing matches “{{ q }}”.</p>
+  {% endif %}
+{% endif %}

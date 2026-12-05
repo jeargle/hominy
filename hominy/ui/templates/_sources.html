@@ -1,0 +1,38 @@
+<section class="box" id="sources">
+  <h2>Sources <span class="muted">{{ s.sources|length }}</span></h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% for src in s.sources %}
+  <div class="source">
+    {% if src.url %}<a href="{{ src.url }}" rel="noreferrer noopener" target="_blank" class="break">{{ src.url }}</a>{% endif %}
+    {% if src.description %}<p class="pre">{{ src.description }}</p>{% endif %}
+    <div class="note-meta muted">
+      {% if src.retrieved_at %}retrieved {{ src.retrieved_at|datetime }}{% endif %}
+      {% if src.confidence is not none %}· confidence {{ "%.2f"|format(src.confidence) }}{% endif %}
+      {% if src.datafile_uuid %}{% set f = s.names.get(src.datafile_uuid) %}· <a href="{{ element_url(f) if f else '#' }}">{{ label_of(f) }}</a>{% endif %}
+      <form class="inline" method="post" action="/elements/{{ s.element_uuid }}/sources/{{ src.id }}/delete"
+            hx-post="/elements/{{ s.element_uuid }}/sources/{{ src.id }}/delete" hx-target="#sources" hx-swap="outerHTML"
+            hx-confirm="Delete this source?">
+        <button class="link-button">delete</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+  <details{% if error %} open{% endif %}>
+    <summary>Add a source</summary>
+    <form method="post" action="/elements/{{ s.element_uuid }}/sources" class="compact"
+          hx-post="/elements/{{ s.element_uuid }}/sources" hx-target="#sources" hx-swap="outerHTML">
+      <label>URL <input name="url" placeholder="https://..."></label>
+      <label>Retrieved <input type="datetime-local" name="retrieved_at"></label>
+      <label>Confidence (0 to 1) <input type="number" name="confidence" min="0" max="1" step="0.05"></label>
+      {% if s.datafiles %}
+      <label>Data file
+        <select name="datafile_uuid"><option value="">(none)</option>
+          {% for f in s.datafiles %}<option value="{{ f.uuid }}">{{ label_of(f) }}</option>{% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      <label>Description <textarea name="description" rows="2"></textarea></label>
+      <button>Add source</button>
+    </form>
+  </details>
+</section>

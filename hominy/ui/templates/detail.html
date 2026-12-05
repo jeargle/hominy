@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ label_of(record) }}{% endblock %}
+{% block content %}
+{% set uuid = record.uuid %}
+<p class="crumbs"><span class="dot type-{{ uitype.type }}"></span><a href="/{{ uitype.plural }}">{{ uitype.label_plural }}</a></p>
+<div class="section-head">
+  {% if uitype.type == "relationship" %}
+    {% set a = names.get(record.from_uuid) %}{% set b = names.get(record.to_uuid) %}
+    <h1><a href="{{ element_url(a) }}">{{ label_of(a) }}</a> <span class="kind">{{ record.kind }}</span> <a href="{{ element_url(b) }}">{{ label_of(b) }}</a></h1>
+  {% else %}
+    <h1>{{ label_of(record) }}</h1>
+  {% endif %}
+  <div class="actions">
+    <a class="button" href="{{ element_url(record) }}/edit">Edit</a>
+    {% if uitype.type != "relationship" %}<a class="button" href="/graph/{{ uuid }}">Graph</a>{% endif %}
+    <form method="post" action="{{ element_url(record) }}/delete" class="inline"
+          onsubmit="return confirm('Delete this {{ uitype.label.lower() }}? Its notes, sources and relationships go too.')">
+      <button class="danger">Delete</button>
+    </form>
+  </div>
+</div>
+
+<div class="add-linked">
+  <span class="muted">Add linked:</span>
+  {% for t in TYPES if t.type in ("person", "organization", "place", "identifier", "account", "webpage", "datafile") %}
+  <a class="button small" href="/{{ t.plural }}/new?link={{ uuid }}" hx-get="/{{ t.plural }}/new?link={{ uuid }}" hx-target="#dialog">{{ t.label }}</a>
+  {% endfor %}
+</div>
+
+<div class="columns">
+  <div class="main-col">
+    <section class="box">
+      <h2>Details</h2>
+      <dl class="fields">
+        {% for label, kind, value in fields %}
+          {% if value not in (none, "") %}
+          <dt>{{ label }}</dt>
+          <dd>
+            {% if kind == "ref" %}{% set el = names.get(value) %}<a href="{{ element_url(el) if el else '/elements/' ~ value }}">{{ label_of(el) }}</a>
+            {% elif kind == "url" %}<a href="{{ value }}" rel="noreferrer noopener" target="_blank">{{ value }}</a>
+            {% else %}<span class="pre">{{ value }}</span>{% endif %}
+          </dd>
+          {% endif %}
+        {% endfor %}
+      </dl>
+      {% if not fields|map(attribute=2)|select|list %}<p class="muted">No details yet. <a href="{{ element_url(record) }}/edit">Add some</a>.</p>{% endif %}
+    </section>
+
+    {% for label, uuids in collections if uuids %}
+    <section class="box">
+      <h2>{{ label }} <span class="muted">{{ uuids|length }}</span></h2>
+      <ul class="plain">
+        {% for u in uuids %}{% set el = names.get(u) %}
+        <li><span class="dot type-{{ el.type if el else '' }}"></span><a href="{{ element_url(el) if el else '/elements/' ~ u }}">{{ label_of(el) }}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+
+    {% if members is defined %}
+    {% with s=members, error=none %}{% include "_members.html" %}{% endwith %}
+    {% endif %}
+
+    {% if relationships is defined %}
+    {% with s=relationships, error=none %}{% include "_relationships.html" %}{% endwith %}
+    {% endif %}
+  </div>
+
+  <div class="side-col">
+    {% with s=notes, error=none %}{% include "_notes.html" %}{% endwith %}
+    {% with s=sources, error=none %}{% include "_sources.html" %}{% endwith %}
+    {% if projects is defined %}
+    {% with s=projects, error=none %}{% include "_projects.html" %}{% endwith %}
+    {% endif %}
+    <section class="box meta">
+      <dl class="fields">
+        <dt>UUID</dt><dd><code>{{ uuid }}</code></dd>
+        <dt>Created</dt><dd>{{ record.created_at|datetime }}</dd>
+        <dt>Updated</dt><dd>{{ record.updated_at|datetime }}</dd>
+      </dl>
+    </section>
+  </div>
+</div>
+{% endblock %}

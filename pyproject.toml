@@ -1,6 +1,6 @@
 [project]
 name = "hominy"
-version = "0.3.0"
+version = "0.4.0"
 description = "Simple OSINT database for people, online accounts, and organizations."
 readme = "README.md"
 authors = [{ name = "John Eargle" }]
@@ -8,6 +8,8 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.14",
     "fastapi>=0.115",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.20",
     "sqlalchemy>=2.0",
     "uvicorn>=0.32",
 ]

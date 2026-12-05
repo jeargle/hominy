@@ -36,7 +36,8 @@ uv run hominy-seed             # optional: load a few sample records
 uv run uvicorn hominy.main.app:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs for interactive API docs.
+Open http://127.0.0.1:8000/ for the web interface, or
+http://127.0.0.1:8000/docs for interactive API docs.
 
 Upgrading an existing database from 0.2 (`uv run alembic upgrade head`)
 moves place and person links into relationships, turns webpages used by
@@ -46,6 +47,31 @@ new data.
 
 The database location comes from `HOMINY_DATABASE_URL`
 (default `sqlite:///hominy.db`, relative to where you run the commands).
+
+## Web interface
+
+The web interface is server-rendered (Jinja templates) with
+[HTMX](https://htmx.org/) for live search and in-place updates. Both HTMX and
+[d3](https://d3js.org/) (for the graph) are vendored as single files under
+`hominy/ui/static/vendor/`, so there is no Node toolchain or build step, and
+nothing is fetched from a CDN.
+
+- **Home**: counts of each type, search, projects, quick-add links.
+- **Library pages** (`/people`, `/organizations`, `/places`, `/accounts`,
+  `/identifiers`, `/platforms`, `/webpages`, `/relationships`, `/projects`,
+  `/datafiles`): a table with a live filter, 50 rows per page.
+- **Detail pages** (`/people/<uuid>` etc.): fields, linked records,
+  relationships, notes, sources and projects, each editable in place.
+  *Add linked* opens a dialog that creates a new person (or other record) and
+  links it to the one you're viewing, with a relationship or, on a project
+  page, by adding it to the project.
+- **Create and edit forms** for every type, also usable without JavaScript.
+- **Search** (`/search`) across names and identifier values.
+- **Graph** (`/graph/<uuid>`): the connections around an element. Click a
+  node to center on it, choose how many steps out to show, and turn element
+  types on or off. Its data comes from `GET /api/elements/<uuid>/graph`.
+
+The pages call the same CRUD functions as the JSON API and scripts.
 
 ## Python API
 
@@ -121,6 +147,16 @@ emails and domains are lowercased, phone numbers keep only digits and a
 leading `+`, usernames lose a leading `@`. `find_or_create_identifier()`
 returns the existing one. Link identifiers to people or organizations with
 relationships; accounts point to their username identifier directly.
+
+### Graph
+
+`request_graph(session, uuid, depth=1)` in `hominy.main.api` returns the
+neighbourhood of an element as `nodes` and `edges`, following relationships
+and the direct links between elements (account to platform, username, person
+or organization; platform to organization; organization to its webpages;
+project to members; data file to elements). `count_elements(session)` and
+`request_elements_by_uuid(session, uuids)` are small helpers the web
+interface uses too.
 
 ### Platforms and accounts
 
@@ -202,6 +238,9 @@ Also:
 
 - `GET /api/elements?q=&type=&project=&identifier=` searches all elements
 - `GET /api/elements/<uuid>` returns any element's common fields
+- `GET /api/elements/<uuid>/graph?depth=1` returns the nodes and edges
+  around an element (relationships, plus direct links such as account to
+  platform or project to member)
 - `GET`/`POST /api/elements/<uuid>/notes` lists or adds notes;
   `PATCH`/`DELETE /api/notes/<id>` edits or removes one
 - `GET`/`POST /api/elements/<uuid>/sources` lists or adds sources;
@@ -239,6 +278,8 @@ hominy/
   project/       Project
   datafile/      DataFile
   importer/      Sherlock and Maigret import (api.py, app.py; no models)
+  ui/            web interface: app.py (page routes), types.py, forms.py,
+                 templates/, static/ (CSS, graph.js, vendored HTMX and d3)
 migrations/      Alembic migrations
 test/            pytest suite
 ```
@@ -265,5 +306,5 @@ missing.
 
 1. Modernized backend — #31
 2. Data model rework for OSINT: relationships, identifiers, provenance,
-   projects (this version) — #32
-3. Server-rendered UI with Jinja and HTMX — #33
+   projects — #32
+3. Server-rendered UI with Jinja and HTMX (this version) — #33

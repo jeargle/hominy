@@ -1,0 +1,48 @@
+<section class="box" id="relationships">
+  <h2>Relationships <span class="muted">{{ s.rows|length }}</span></h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if s.rows %}
+  <table class="library">
+    <tbody>
+      {% for row in s.rows %}{% set rel = row.rel %}{% set other = s.names.get(row.other_uuid) %}
+      <tr>
+        <td class="nowrap">{% if row.outgoing %}this{% else %}<span class="dot type-{{ other.type if other else '' }}"></span><a href="{{ element_url(other) }}">{{ label_of(other) }}</a>{% endif %}</td>
+        <td class="nowrap"><a class="kind" href="{{ element_url(rel) }}" title="Open relationship">{{ rel.kind }}</a></td>
+        <td class="nowrap">{% if row.outgoing %}<span class="dot type-{{ other.type if other else '' }}"></span><a href="{{ element_url(other) }}">{{ label_of(other) }}</a>{% else %}this{% endif %}</td>
+        <td class="muted nowrap">{% if rel.start_date or rel.end_date %}{{ rel.start_date or "?" }} – {{ rel.end_date or "" }}{% endif %}</td>
+        <td class="right">
+          <form class="inline" method="post" action="/elements/{{ s.element_uuid }}/relationships/{{ rel.uuid }}/delete"
+                hx-post="/elements/{{ s.element_uuid }}/relationships/{{ rel.uuid }}/delete" hx-target="#relationships" hx-swap="outerHTML"
+                hx-confirm="Delete this relationship?">
+            <button class="link-button">delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <details{% if error %} open{% endif %}>
+    <summary>Add a relationship</summary>
+    <form method="post" action="/elements/{{ s.element_uuid }}/relationships" class="compact"
+          hx-post="/elements/{{ s.element_uuid }}/relationships" hx-target="#relationships" hx-swap="outerHTML">
+      <div class="row">
+        <label>Direction
+          <select name="direction">
+            <option value="from">this → other</option>
+            <option value="to">other → this</option>
+          </select>
+        </label>
+        <label>Kind <input name="kind" list="rel-kinds" required placeholder="e.g. knows"></label>
+        <datalist id="rel-kinds">{% for k in s.kinds %}<option value="{{ k }}">{% endfor %}</datalist>
+      </div>
+      <span class="label">Other element</span>
+      {% with field="other_uuid", current=none, label="the other element" %}{% include "_picker.html" %}{% endwith %}
+      <div class="row">
+        <label>Start <input type="date" name="start_date"></label>
+        <label>End <input type="date" name="end_date"></label>
+      </div>
+      <button>Add relationship</button>
+    </form>
+  </details>
+</section>

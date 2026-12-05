@@ -1,0 +1,30 @@
+<section class="box" id="members">
+  <h2>{{ "Members" if s.uitype.type == "project" else "Linked elements" }} <span class="muted">{{ s.count }}</span></h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% set base = "/" ~ s.uitype.plural ~ "/" ~ s.record.uuid %}
+  {% for t, items in s.groups %}
+  <h3><span class="dot type-{{ t.type if t else '' }}"></span>{{ t.label_plural if t else "Other" }}</h3>
+  <ul class="plain">
+    {% for e in items %}
+    <li>
+      <a href="{{ element_url(e) }}">{{ label_of(e) }}</a>
+      <form class="inline" method="post" action="{{ base }}/members/{{ e.uuid }}/delete"
+            hx-post="{{ base }}/members/{{ e.uuid }}/delete" hx-target="#members" hx-swap="outerHTML">
+        <button class="link-button" aria-label="Remove {{ label_of(e) }}">remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+  <details{% if error %} open{% endif %}>
+    <summary>Add {{ "a member" if s.uitype.type == "project" else "a linked element" }}</summary>
+    <form method="post" action="{{ base }}/members" class="compact"
+          hx-post="{{ base }}/members" hx-target="#members" hx-swap="outerHTML">
+      {% with field="member_uuid", current=none, label="an element" %}{% include "_picker.html" %}{% endwith %}
+      <button>Add</button>
+    </form>
+  </details>
+  {% if s.uitype.type == "project" %}
+  <p><a href="/graph/{{ s.record.uuid }}?depth=2">Project graph</a></p>
+  {% endif %}
+</section>

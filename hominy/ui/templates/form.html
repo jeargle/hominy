@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_fields.html" import render_fields, render_link %}
+{% block title %}{% if record is defined %}Edit {{ label_of(record) }}{% else %}New {{ uitype.label.lower() }}{% endif %}{% endblock %}
+{% block content %}
+{% if record is defined %}
+<p class="crumbs"><a href="/{{ uitype.plural }}">{{ uitype.label_plural }}</a> / <a href="{{ element_url(record) }}">{{ label_of(record) }}</a></p>
+<h1>Edit {{ uitype.label.lower() }}</h1>
+{% set action = element_url(record) ~ "/edit" %}
+{% else %}
+<p class="crumbs"><a href="/{{ uitype.plural }}">{{ uitype.label_plural }}</a></p>
+<h1>New {{ uitype.label.lower() }}</h1>
+{% set action = "/" ~ uitype.plural ~ "/new" %}
+{% endif %}
+<form class="edit" method="post" action="{{ action }}">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {{ render_fields(fields, values, names) }}
+  {{ render_link(link, link_values|default({}), kinds) }}
+  <div class="actions">
+    <button class="primary">{{ "Save" if record is defined else "Create" }}</button>
+    <a href="{{ element_url(record) if record is defined else '/' ~ uitype.plural }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

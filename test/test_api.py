@@ -160,12 +160,6 @@ def test_datafile_links(client):
     assert unlinked["element_uuids"] == []
 
 
-def test_index_redirects_to_docs(client):
-    response = client.get("/", follow_redirects=False)
-    assert response.status_code == 307
-    assert response.headers["location"] == "/docs"
-
-
 def test_relationships(client):
     jd = create(client, "people", name="jd")
     home = create(client, "places", name="home")

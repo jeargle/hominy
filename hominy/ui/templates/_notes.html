@@ -1,0 +1,22 @@
+<section class="box" id="notes">
+  <h2>Notes <span class="muted">{{ s.notes|length }}</span></h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% for n in s.notes %}
+  <div class="note">
+    <p class="pre">{{ n.text }}</p>
+    <div class="note-meta muted">
+      {{ n.created_at|datetime }}
+      <form class="inline" method="post" action="/elements/{{ s.element_uuid }}/notes/{{ n.id }}/delete"
+            hx-post="/elements/{{ s.element_uuid }}/notes/{{ n.id }}/delete" hx-target="#notes" hx-swap="outerHTML"
+            hx-confirm="Delete this note?">
+        <button class="link-button">delete</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+  <form method="post" action="/elements/{{ s.element_uuid }}/notes"
+        hx-post="/elements/{{ s.element_uuid }}/notes" hx-target="#notes" hx-swap="outerHTML">
+    <textarea name="text" rows="3" placeholder="Add a note" aria-label="New note"></textarea>
+    <button>Add note</button>
+  </form>
+</section>
