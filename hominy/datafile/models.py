@@ -1,82 +1,42 @@
-# John Eargle
-# 2015-2016
+"""DataFile model."""
 
-from datetime import datetime
-import os.path
-import sys
-import uuid
+from __future__ import annotations
 
-from sqlalchemy import create_engine
-from sqlalchemy import Column, Integer, Numeric, String
-from sqlalchemy import DateTime, Boolean, ForeignKey
-from sqlalchemy.ext.associationproxy import association_proxy
-from sqlalchemy.orm import relationship
+from sqlalchemy import Column, ForeignKey, Table
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from guid import GUID
+from hominy.main.models import Base, Element
 
-from hominy.main.models import CLS_INDEX, CLS_NAMES
-from hominy.main.models import Element, Base
-
+datafile_element = Table(
+    "datafile_element",
+    Base.metadata,
+    Column(
+        "datafile_id", ForeignKey("datafile.id", ondelete="CASCADE"), primary_key=True
+    ),
+    Column(
+        "element_id", ForeignKey("element.id", ondelete="CASCADE"), primary_key=True
+    ),
+)
 
 
 class DataFile(Element):
-    """
-    Data file which can be assoicated with an arbitrary Element.
-    """
-    __tablename__ = 'datafile'
+    """File on disk (screenshot, export, document) linked to any Elements."""
 
-    datafile_id = Column(Integer,
-                         ForeignKey(Element.element_id),
-                         primary_key=True)
-    # path on local filesystem, not including final '/'
-    # "os.path.join(self.path, self.name)" is the full path
-    path = Column(String)
+    __tablename__ = "datafile"
 
-    datafile_elements = relationship(
-        'DataFileElement', back_populates='datafile',
-        foreign_keys='DataFileElement.datafile_id',
-        collection_class=set,
+    id: Mapped[int] = mapped_column(
+        ForeignKey("element.id", ondelete="CASCADE"), primary_key=True
     )
-    elements = association_proxy(
-        'datafile_elements', 'element',
-        creator=lambda el: DataFileElement(element=el)
+    path: Mapped[str | None]
+
+    elements: Mapped[list[Element]] = relationship(
+        secondary=datafile_element,
+        primaryjoin=lambda: DataFile.id == datafile_element.c.datafile_id,
+        secondaryjoin=lambda: Element.id == datafile_element.c.element_id,
+        back_populates="datafiles",
     )
 
     __mapper_args__ = {
-        'polymorphic_identity': CLS_INDEX['DataFile'],
-        'with_polymorphic': '*',
-        'inherit_condition': (datafile_id == Element.element_id)
+        "polymorphic_identity": "datafile",
+        "inherit_condition": id == Element.id,
     }
-
-    @property
-    def fullpath(self):
-        return os.join(self.path, self.name)
-    
-    def __repr__(self):
-        return "<DataFile(name='%s')>" % (self.name)
-
-    def as_dict(self):
-        d = Element.as_dict(self)
-
-        d['path'] = self.path
-
-        return d    
-
-    def add_element(self, element):
-        self.elements.add(element)
-
-
-class DataFileElement(Base):
-    """
-    Association table for DataFiles and Elements with many-to-many semantics.
-    """
-
-    __tablename__ = 'datafile_element'
-
-    datafile_id = Column(Integer, ForeignKey(DataFile.datafile_id),
-                         primary_key=True)
-    element_id = Column(Integer, ForeignKey(Element.element_id),
-                        primary_key=True)
-
-    datafile = relationship(DataFile, foreign_keys=[datafile_id])
-    element = relationship(Element, foreign_keys=[element_id])

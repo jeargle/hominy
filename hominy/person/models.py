@@ -1,81 +1,60 @@
-# John Eargle
-# 2015-2016
+"""Person models."""
 
-from datetime import datetime
-import os.path
-import sys
-import uuid
+from __future__ import annotations
 
-from sqlalchemy import create_engine
-from sqlalchemy import Column, Integer, Numeric, String
-from sqlalchemy import DateTime, Boolean, ForeignKey
-from sqlalchemy.ext.associationproxy import association_proxy
-from sqlalchemy.orm import relationship
+from typing import TYPE_CHECKING
 
-from guid import GUID
+from sqlalchemy import Column, ForeignKey, Table
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from hominy.main.models import CLS_INDEX, CLS_NAMES
-from hominy.main.models import Element, Base
-from hominy.place.models import Place
+from hominy.main.models import Base, Element
+
+if TYPE_CHECKING:
+    from hominy.place.models import Place
+    from hominy.webpage.models import Account
+
+
+person_place = Table(
+    "person_place",
+    Base.metadata,
+    Column("person_id", ForeignKey("person.id", ondelete="CASCADE"), primary_key=True),
+    Column("place_id", ForeignKey("place.id", ondelete="CASCADE"), primary_key=True),
+)
 
 
 class Person(Element):
-    """
-    Human in the world.
-    """
-    __tablename__ = 'person'
+    """Human in the world."""
 
-    person_id = Column(Integer,
-                       ForeignKey(Element.element_id),
-                       primary_key=True)
-    # name = Column(String)
-    fullname = Column(String)
-    sex = Column(String)
+    __tablename__ = "person"
 
-    person_places = relationship('PersonPlace')
-    addresses = association_proxy('person_places', 'place')
+    id: Mapped[int] = mapped_column(
+        ForeignKey("element.id", ondelete="CASCADE"), primary_key=True
+    )
+    fullname: Mapped[str | None]
+    sex: Mapped[str | None]
 
-    __mapper_args__ = {
-        'polymorphic_identity': CLS_INDEX['Person'],
-        'with_polymorphic': '*',
-        'inherit_condition': (person_id == Element.element_id)
-    }
+    places: Mapped[list[Place]] = relationship(
+        secondary=person_place, back_populates="people"
+    )
+    accounts: Mapped[list[Account]] = relationship(
+        back_populates="person", foreign_keys="Account.person_id"
+    )
 
-    def __repr__(self):
-        return "<Person(name='%s', fullname='%s')>" % (
-            self.name, self.fullname)
-
-    def as_dict(self):
-        d = Element.as_dict(self)
-
-        d['fullname'] = self.fullname
-        d['sex'] = self.sex
-
-        return d
+    __mapper_args__ = {"polymorphic_identity": "person"}
 
 
-class PersonPerson(Base):
-    """
-    Association table for People with other People with many-to-many semantics.
-    """
+class PersonLink(Base):
+    """Labelled link from one Person to another (e.g. "parent", "coworker")."""
 
-    __tablename__ = 'person_person'
+    __tablename__ = "person_link"
 
-    parent_id = Column(Integer, ForeignKey(Person.person_id),
-                       primary_key=True)
-    child_id = Column(Integer, ForeignKey(Person.person_id),
-                      primary_key=True)
-    label = Column(String)
+    from_person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE"), primary_key=True
+    )
+    to_person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE"), primary_key=True
+    )
+    label: Mapped[str | None]
 
-
-class PersonPlace(Base):
-    """
-    Association table for People and Places with many-to-many semantics.
-    """
-
-    __tablename__ = 'person_place'
-
-    person_id = Column(Integer, ForeignKey(Person.person_id),
-                             primary_key=True)
-    place_id = Column(Integer, ForeignKey(Place.place_id),
-                      primary_key=True)
+    from_person: Mapped[Person] = relationship(foreign_keys=[from_person_id])
+    to_person: Mapped[Person] = relationship(foreign_keys=[to_person_id])

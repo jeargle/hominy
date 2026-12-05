@@ -1,80 +1,64 @@
-# John Eargle
-# 2015-2016
+"""Webpage and Account models."""
 
-from datetime import datetime
-import os.path
-import sys
-import uuid
+from __future__ import annotations
 
-from sqlalchemy import create_engine
-from sqlalchemy import Column, Integer, Numeric, String
-from sqlalchemy import DateTime, Boolean, ForeignKey
-from sqlalchemy.ext.associationproxy import association_proxy
-from sqlalchemy.orm import relationship
+from typing import TYPE_CHECKING
 
-from guid import GUID
+from sqlalchemy import ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from hominy.main.models import CLS_INDEX, CLS_NAMES
-from hominy.main.models import Element, Base
+from hominy.main.models import Element
 
+if TYPE_CHECKING:
+    from hominy.organization.models import Organization
+    from hominy.person.models import Person
 
 
 class Webpage(Element):
-    """
-    Identity associated with an online community.
-    """
-    __tablename__ = 'webpage'
+    """A website or online service."""
 
-    webpage_id = Column(Integer,
-                       ForeignKey(Element.element_id),
-                       primary_key=True)
-    # name = Column(String)
-    webpage_url = Column(String)
+    __tablename__ = "webpage"
 
-    __mapper_args__ = {
-        'polymorphic_identity': CLS_INDEX['Webpage'],
-        'with_polymorphic': '*',
-        'inherit_condition': (webpage_id == Element.element_id)
-    }
+    id: Mapped[int] = mapped_column(
+        ForeignKey("element.id", ondelete="CASCADE"), primary_key=True
+    )
 
-    def __repr__(self):
-        return "<Webpage(name='%s', url='%s')>" % (
-            self.name, self.url)
+    accounts: Mapped[list[Account]] = relationship(
+        back_populates="webpage", foreign_keys="Account.webpage_id"
+    )
 
-    def as_dict(self):
-        d = Element.as_dict(self)
+    __mapper_args__ = {"polymorphic_identity": "webpage"}
 
-        d['webpage_url'] = self.webpage_url
-
-        return d
-    
 
 class Account(Element):
-    """
-    Identity associated with an online community.
-    """
-    __tablename__ = 'account'
+    """Identity on an online service, owned by a person or an organization."""
 
-    account_id = Column(Integer,
-                        ForeignKey(Element.element_id),
-                        primary_key=True)
-    # name = Column(String)
-    person_id = Column(Integer, ForeignKey('person.person_id'))
-    organization_id = Column(Integer, ForeignKey('organization.org_id'))
-    webpage_id = Column(Integer, ForeignKey('webpage.webpage_id'))
+    __tablename__ = "account"
+
+    id: Mapped[int] = mapped_column(
+        ForeignKey("element.id", ondelete="CASCADE"), primary_key=True
+    )
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("person.id", ondelete="SET NULL")
+    )
+    organization_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organization.id", ondelete="SET NULL")
+    )
+    webpage_id: Mapped[int | None] = mapped_column(
+        ForeignKey("webpage.id", ondelete="SET NULL")
+    )
+
+    person: Mapped[Person | None] = relationship(
+        back_populates="accounts", foreign_keys=[person_id]
+    )
+    organization: Mapped[Organization | None] = relationship(
+        back_populates="accounts", foreign_keys=[organization_id]
+    )
+    webpage: Mapped[Webpage | None] = relationship(
+        back_populates="accounts", foreign_keys=[webpage_id]
+    )
 
     __mapper_args__ = {
-        'polymorphic_identity': CLS_INDEX['Account'],
-        'with_polymorphic': '*',
-        'inherit_condition': (account_id == Element.element_id)
+        "polymorphic_identity": "account",
+        "inherit_condition": id == Element.id,
     }
-
-    def __repr__(self):
-        return "<Account(name='%s', url='%s')>" % (
-            self.name, self.webpage.url)
-
-    def as_dict(self):
-        d = Element.as_dict(self)
-
-        return d
-

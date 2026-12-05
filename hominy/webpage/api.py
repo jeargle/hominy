@@ -1,77 +1,87 @@
-# John Eargle
-# 2015-2016
+"""CRUD functions for Webpage and Account."""
 
-# CRUD functions for hominy models
+from uuid import UUID
 
-from hominy.main.api import __apply_filters
-from hominy.main.models import CLS_INDEX, CLS_NAMES
-from hominy.webpage.models import Webpage
+from sqlalchemy.orm import Session
 
+from hominy.main import api as base
+from hominy.organization.models import Organization
+from hominy.person.models import Person
+from hominy.webpage import schemas
+from hominy.webpage.models import Account, Webpage
 
 #
 # Webpage
 #
 
-def create_webpage(session=None, **values):
-    time = datetime.utcnow()
-
-    webpage = Webpage(created_timestamp=timestamp, **values)
-    session.add(webpage)
-    session.flush()
-
-    return webpage.as_dict()
+WEBPAGE = base.Resource(
+    Webpage,
+    schemas.WebpageIn,
+    schemas.WebpageRead,
+)
 
 
-def request_webpage(filters=None, session=None):
-    filters = filters or {}
-
-    # Webpage
-    q = session.query(Webpage)
-    q = __apply_filters(q, Webpage, session, **filters)
-
-    w_dicts = [w.as_dict() for w in q.all()]
-
-    return w_dicts
+def create_webpage(session: Session, **values) -> dict:
+    """Create a Webpage; keyword arguments are the fields of ``WebpageIn``."""
+    return base.create(session, WEBPAGE, values)
 
 
-def update_webpage():
-    pass
+def request_webpage(session: Session, uuid: UUID | str) -> dict:
+    return base.request_one(session, WEBPAGE, uuid)
 
 
-def delete_webpage():
-    pass
+def request_webpages(
+    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+) -> list[dict]:
+    """List Webpage records; ``q`` filters by a substring of the name."""
+    return base.request_many(session, WEBPAGE, q=q, limit=limit, offset=offset)
+
+
+def update_webpage(session: Session, uuid: UUID | str, **values) -> dict:
+    """Update only the given fields of a Webpage."""
+    return base.update(session, WEBPAGE, uuid, values)
+
+
+def delete_webpage(session: Session, uuid: UUID | str) -> None:
+    base.delete(session, WEBPAGE, uuid)
 
 
 #
 # Account
 #
 
-def create_account(session=None, **values):
-    time = datetime.utcnow()
-
-    account = Account(created_timestamp=timestamp, **values)
-    session.add(account)
-    session.flush()
-
-    return account.as_dict()
-
-
-def request_account(filters=None, session=None):
-    filters = filters or {}
-
-    # Account
-    q = session.query(Account)
-    q = __apply_filters(q, Account, session, **filters)
-
-    a_dicts = [a.as_dict() for a in q.all()]
-
-    return a_dicts
+ACCOUNT = base.Resource(
+    Account,
+    schemas.AccountIn,
+    schemas.AccountRead,
+    refs={
+        "person_uuid": ("person", Person),
+        "organization_uuid": ("organization", Organization),
+        "webpage_uuid": ("webpage", Webpage),
+    },
+)
 
 
-def update_account():
-    pass
+def create_account(session: Session, **values) -> dict:
+    """Create a Account; keyword arguments are the fields of ``AccountIn``."""
+    return base.create(session, ACCOUNT, values)
 
 
-def delete_account():
-    pass
+def request_account(session: Session, uuid: UUID | str) -> dict:
+    return base.request_one(session, ACCOUNT, uuid)
 
+
+def request_accounts(
+    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+) -> list[dict]:
+    """List Account records; ``q`` filters by a substring of the name."""
+    return base.request_many(session, ACCOUNT, q=q, limit=limit, offset=offset)
+
+
+def update_account(session: Session, uuid: UUID | str, **values) -> dict:
+    """Update only the given fields of a Account."""
+    return base.update(session, ACCOUNT, uuid, values)
+
+
+def delete_account(session: Session, uuid: UUID | str) -> None:
+    base.delete(session, ACCOUNT, uuid)

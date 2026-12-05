@@ -1,150 +1,100 @@
-# John Eargle
-# 2015-2016
+"""Base model classes.
 
-from datetime import datetime
-import os.path
-import sys
-import uuid
+Every tracked thing is an ``Element`` (joined-table inheritance), so notes and
+data files can attach to any of them.
+"""
 
-from sqlalchemy import create_engine
-from sqlalchemy import Column, Integer, Numeric, String
-from sqlalchemy import DateTime, Boolean, ForeignKey
-from sqlalchemy.ext.associationproxy import association_proxy
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, relationship
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+from uuid import UUID, uuid4
 
-from guid import GUID
+from sqlalchemy import DateTime, ForeignKey, String, Text, Uuid
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
-# from hominy.datafile.models import DataFileElement
+if TYPE_CHECKING:
+    from hominy.datafile.models import DataFile
 
 
-Base = declarative_base()
+def utcnow() -> datetime:
+    return datetime.now(UTC)
 
 
-CLS_INDEX = {
-        # "Abstract base classes"
-        'Element'              : 0,
-        # 1xx for Place related elements
-        'Place'                : 100,
-        # 2xx for Organization releated elements
-        'Organization'         : 200,
-        # 3xx for Person related elements
-        'Person'               : 300,
-        # 4xx for Webpage related elements
-        'Webpage'              : 400,
-        # 5xx for Account related elements
-        'Account'              : 500,
-        # 6xx for DataFile related elements
-        'DataFile'             : 600,
-}
+class UTCDateTime(TypeDecorator):
+    """Timezone-aware UTC datetime, also on SQLite (which drops the timezone)."""
 
-# Backwards mapping so it's easy to get the string version of class id
-CLS_NAMES = dict((v, k) for k, v in CLS_INDEX.items())
+    impl = DateTime(timezone=True)
+    cache_ok = True
 
-# Basic sanity check
-if len(CLS_INDEX) != len(CLS_NAMES):
-    raise Exception("CLS_INDEX is not a unique mapping!")
+    def process_bind_param(self, value, dialect):
+        if value is not None:
+            if value.tzinfo is None:
+                raise ValueError("naive datetime; use timezone-aware UTC")
+            value = value.astimezone(UTC)
+        return value
 
+    def process_result_value(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value
+
+
+class Base(DeclarativeBase):
+    pass
 
 
 class Element(Base):
-    """
-    """
+    """Base class for everything stored in hominy."""
 
-    __tablename__ = 'element'
+    __tablename__ = "element"
 
-    element_id = Column(Integer, primary_key=True)
-    uuid = Column(GUID, unique=True)
-    name = Column(String)
-    url = Column(String)   # URL that points to the element
-    desc = Column(String)
-    element_class = Column(Integer, default=CLS_INDEX['Element'])
+    id: Mapped[int] = mapped_column(primary_key=True)
+    uuid: Mapped[UUID] = mapped_column(Uuid, unique=True, index=True, default=uuid4)
+    type: Mapped[str] = mapped_column(String(32))
+    name: Mapped[str | None] = mapped_column(String, index=True)
+    url: Mapped[str | None]
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=utcnow, onupdate=utcnow
+    )
 
-    # TODO: find way to make create_timestamp WORM (write-once, read-many)
-    created_timestamp = Column(DateTime, nullable=False)
-    updated_timestamp = Column(DateTime, nullable=False)
-
-    notes = relationship('Note', back_populates='element')
-
-    # XXX - only commented out to get People pages up and running
-    # datafile_elements = relationship(
-    #     'DataFileElement', back_populates='element',
-    #     foreign_keys='DataFileElement.element_id',
-    #     collection_class=set,
-    # )
-    # datafiles = association_proxy(
-    #     'datafile_elements',
-    #     'datafile'
-    # )
-
+    notes: Mapped[list["Note"]] = relationship(
+        back_populates="element",
+        cascade="all, delete-orphan",
+        order_by="Note.id",
+    )
+    datafiles: Mapped[list["DataFile"]] = relationship(
+        secondary="datafile_element",
+        primaryjoin="Element.id == datafile_element.c.element_id",
+        secondaryjoin="DataFile.id == datafile_element.c.datafile_id",
+        back_populates="elements",
+    )
 
     __mapper_args__ = {
-        'polymorphic_on': element_class,
-        'polymorphic_identity': CLS_INDEX['Element']
+        "polymorphic_on": "type",
+        "polymorphic_identity": "element",
     }
 
-    def __init__(self, *args, **kwargs):
-        e_uuid = kwargs.get('uuid', None)
-        if e_uuid is None:
-            kwargs['uuid'] = str(uuid.uuid4())
-        elif not is_valid_uuid(e_uuid):
-            raise ValueError('bad UUID: "%s"' % e_uuid)
-
-        # SQLAlchemy __init__
-        Base.__init__(self, *args, **kwargs)
-
-        self.created_timestamp = datetime.utcnow()
-        self.updated_timestamp = self.created_timestamp
-
-        return
-    
-    @property
-    def class_name(self):
-        return CLS_NAMES[self.element_class]
-
-    def as_dict(self, deep_copy=False, params=None):
-        return {
-            'uuid'   : str(self.uuid),
-            'url'    : self.url,
-            'element_class'    : self.class_name,
-            'name'   : self.name,
-            'desc'   : self.desc,
-            'created_at': self.created_timestamp.isoformat() + 'Z',
-            'updated_at': self.updated_timestamp.isoformat() + 'Z' if self.updated_timestamp else None,
-            # 'meta'   : self.meta,
-            #'priors' : [(prior.uuid, prior.label) for prior in self.priors]
-        }
-
-    def add_note(self, note_string):
-        note = Note(note=note_string, element=self)
+    def add_note(self, text: str) -> "Note":
+        note = Note(text=text)
         self.notes.append(note)
+        return note
 
-    def __str__(self):
-        return unicode(self).encode('utf-8')
-
-    def __unicode__(self):
-        return u'@%{}'.format(self.name)
-
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} {self.uuid} name={self.name!r}>"
 
 
 class Note(Base):
-    """
-    String which can be associated with an arbitrary Element.
-    """
-    __tablename__ = 'note'
+    """Free-text note attached to any Element."""
 
-    note_id = Column(Integer,
-                     primary_key=True)
-    note = Column(String)
+    __tablename__ = "note"
 
-    element_id = Column(Integer, ForeignKey(Element.element_id))
-    element = relationship('Element', back_populates='notes')
+    id: Mapped[int] = mapped_column(primary_key=True)
+    element_id: Mapped[int] = mapped_column(
+        ForeignKey("element.id", ondelete="CASCADE"), index=True
+    )
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
-    def __repr__(self):
-        return "<Note(name='%s')>" % (self.name)
-
-    def as_dict(self):
-        d = {}
-        d['note'] = self.note
-
-        return d
+    element: Mapped[Element] = relationship(back_populates="notes")

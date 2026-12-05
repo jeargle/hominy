@@ -1,44 +1,53 @@
-# John Eargle
-# 2015-2016
+"""CRUD functions for Organization."""
 
-# CRUD functions for hominy models
+from uuid import UUID
 
+from sqlalchemy.orm import Session
 
+from hominy.main import api as base
+from hominy.organization import schemas
 from hominy.organization.models import Organization
-from hominy.main.api import __apply_filters
-from hominy.main.models import CLS_INDEX, CLS_NAMES
-from hominy.main.models import Base, Element
-
+from hominy.place.models import Place
+from hominy.webpage.models import Webpage
 
 #
 # Organization
 #
 
-def create_organization(session=None, **values):
-    time = datetime.utcnow()
-
-    org = Organization(created_timestamp=timestamp, **values)
-    session.add(org)
-    session.flush()
-
-    return org.as_dict()
-
-
-def request_organizations(filters=None, session=None):
-    filters = filters or {}
-
-    # Organization
-    q = session.query(Organization)
-    q = __apply_filters(q, Organization, session, **filters)
-
-    o_dicts = [o.as_dict() for o in q.all()]
-
-    return o_dicts
+ORGANIZATION = base.Resource(
+    Organization,
+    schemas.OrganizationIn,
+    schemas.OrganizationRead,
+    refs={
+        "webpage_uuid": ("webpage", Webpage),
+        "user_webpage_uuid": ("user_webpage", Webpage),
+    },
+    list_refs={
+        "place_uuids": ("places", Place),
+    },
+)
 
 
-def update_organization():
-    pass
+def create_organization(session: Session, **values) -> dict:
+    """Create a Organization; keyword arguments are the fields of ``OrganizationIn``."""
+    return base.create(session, ORGANIZATION, values)
 
 
-def delete_organization():
-    pass
+def request_organization(session: Session, uuid: UUID | str) -> dict:
+    return base.request_one(session, ORGANIZATION, uuid)
+
+
+def request_organizations(
+    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+) -> list[dict]:
+    """List Organization records; ``q`` filters by a substring of the name."""
+    return base.request_many(session, ORGANIZATION, q=q, limit=limit, offset=offset)
+
+
+def update_organization(session: Session, uuid: UUID | str, **values) -> dict:
+    """Update only the given fields of a Organization."""
+    return base.update(session, ORGANIZATION, uuid, values)
+
+
+def delete_organization(session: Session, uuid: UUID | str) -> None:
+    base.delete(session, ORGANIZATION, uuid)

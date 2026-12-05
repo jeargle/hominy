@@ -1,41 +1,44 @@
-# John Eargle
-# 2015-2016
+"""CRUD functions for Place."""
 
-# CRUD functions for hominy models
+from uuid import UUID
 
-from hominy.main.api import __apply_filters
-from hominy.main.models import CLS_INDEX, CLS_NAMES
+from sqlalchemy.orm import Session
+
+from hominy.main import api as base
+from hominy.place import schemas
 from hominy.place.models import Place
-
-
 
 #
 # Place
 #
 
-def create_place(session=None, **values):
-    time = datetime.utcnow()
-
-    place = Place(created_timestamp=timestamp, **values)
-    session.add(place)
-    session.flush()
-
-    return place.as_dict()
+PLACE = base.Resource(
+    Place,
+    schemas.PlaceIn,
+    schemas.PlaceRead,
+)
 
 
-def request_places(filters=None, session=None):
-    filters = filters or {}
+def create_place(session: Session, **values) -> dict:
+    """Create a Place; keyword arguments are the fields of ``PlaceIn``."""
+    return base.create(session, PLACE, values)
 
-    # Place
-    q = session.query(Place)
-    q = __apply_filters(q, Place, session, **filters)
 
-    p_dicts = [p.as_dict() for p in q.all()]
+def request_place(session: Session, uuid: UUID | str) -> dict:
+    return base.request_one(session, PLACE, uuid)
 
-    return p_dicts
 
-def update_place():
-    pass
+def request_places(
+    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+) -> list[dict]:
+    """List Place records; ``q`` filters by a substring of the name."""
+    return base.request_many(session, PLACE, q=q, limit=limit, offset=offset)
 
-def delete_place():
-    pass
+
+def update_place(session: Session, uuid: UUID | str, **values) -> dict:
+    """Update only the given fields of a Place."""
+    return base.update(session, PLACE, uuid, values)
+
+
+def delete_place(session: Session, uuid: UUID | str) -> None:
+    base.delete(session, PLACE, uuid)

@@ -1,0 +1,43 @@
+[project]
+name = "hominy"
+version = "0.2.0"
+description = "Simple OSINT database for people, online accounts, and organizations."
+readme = "README.md"
+authors = [{ name = "John Eargle" }]
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.14",
+    "fastapi>=0.115",
+    "sqlalchemy>=2.0",
+    "uvicorn>=0.32",
+]
+
+[project.scripts]
+hominy-seed = "hominy.main.seed:main"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/versions/*" = ["E501"]

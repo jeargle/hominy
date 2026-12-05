@@ -1,76 +1,43 @@
-# John Eargle
-# 2015-2016
+"""Place model."""
 
-from datetime import datetime
-import os.path
-import sys
-import uuid
+from __future__ import annotations
 
-from sqlalchemy import create_engine
-from sqlalchemy import Column, Integer, Numeric, String
-from sqlalchemy import DateTime, Boolean, ForeignKey
-from sqlalchemy.ext.associationproxy import association_proxy
-from sqlalchemy.orm import relationship
+from typing import TYPE_CHECKING
 
-from guid import GUID
+from sqlalchemy import ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from hominy.main.models import CLS_INDEX, CLS_NAMES
-from hominy.main.models import Element, Base
+from hominy.main.models import Element
 
+if TYPE_CHECKING:
+    from hominy.organization.models import Organization
+    from hominy.person.models import Person
 
 
 class Place(Element):
-    """
-    Physical location.
-    """
-    __tablename__ = 'place'
+    """Physical location."""
 
-    place_id = Column(Integer,
-                      ForeignKey(Element.element_id),
-                      primary_key=True)
-    country = Column(String)
-    state = Column(String)
-    county = Column(String)
-    city = Column(String)
-    street = Column(String)
-    street_id = Column(String)   # street number
-    unit = Column(String)        # unit/apt number
-    postal_code = Column(String)
-    latitude = Column(Numeric)
-    longitude = Column(Numeric)
+    __tablename__ = "place"
 
-    org_places = relationship('OrganizationPlace')
-    organizations = association_proxy(
-        'org_places',
-        'organization')
+    id: Mapped[int] = mapped_column(
+        ForeignKey("element.id", ondelete="CASCADE"), primary_key=True
+    )
+    country: Mapped[str | None]
+    state: Mapped[str | None]
+    county: Mapped[str | None]
+    city: Mapped[str | None]
+    street: Mapped[str | None]
+    street_number: Mapped[str | None]
+    unit: Mapped[str | None]
+    postal_code: Mapped[str | None]
+    latitude: Mapped[float | None]
+    longitude: Mapped[float | None]
 
-    person_places = relationship('PersonPlace')
-    people = association_proxy(
-        'person_places',
-        'person')
+    people: Mapped[list[Person]] = relationship(
+        secondary="person_place", back_populates="places"
+    )
+    organizations: Mapped[list[Organization]] = relationship(
+        secondary="organization_place", back_populates="places"
+    )
 
-    __mapper_args__ = {
-        'polymorphic_identity': CLS_INDEX['Place'],
-        'with_polymorphic': '*',
-        'inherit_condition': (place_id == Element.element_id)
-    }
-    
-    def __repr__(self):
-        return "<Place(country='%s', state='%s', street_id='%s', street='%s')>" % (
-            self.country, self.state, self.street_id, self.street)
-
-    def as_dict(self):
-        d = Element.as_dict(self)
-
-        d['country'] = self.country
-        d['state'] = self.state
-        d['county'] = self.county
-        d['city'] = self.city
-        d['street'] = self.street
-        d['street_id'] = self.street_id
-        d['unit'] = self.unit
-        d['postal_code'] = self.postal_code
-        d['latitude'] = self.latitude
-        d['longitude'] = self.longitude
-        
-        return d
+    __mapper_args__ = {"polymorphic_identity": "place"}

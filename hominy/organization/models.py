@@ -1,61 +1,56 @@
-# John Eargle
-# 2015-2016
+"""Organization model."""
 
-from datetime import datetime
-import os.path
-import sys
-import uuid
+from __future__ import annotations
 
-from sqlalchemy import create_engine
-from sqlalchemy import Column, Integer, Numeric, String
-from sqlalchemy import DateTime, Boolean, ForeignKey
-from sqlalchemy.ext.associationproxy import association_proxy
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, relationship
+from typing import TYPE_CHECKING
 
-from guid import GUID
+from sqlalchemy import Column, ForeignKey, Table
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from hominy.main.models import CLS_INDEX, CLS_NAMES
-from hominy.main.models import Element, Base
-from hominy.place.models import Place
+from hominy.main.models import Base, Element
+
+if TYPE_CHECKING:
+    from hominy.place.models import Place
+    from hominy.webpage.models import Account, Webpage
+
+
+organization_place = Table(
+    "organization_place",
+    Base.metadata,
+    Column(
+        "organization_id",
+        ForeignKey("organization.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("place_id", ForeignKey("place.id", ondelete="CASCADE"), primary_key=True),
+)
 
 
 class Organization(Element):
-    """
-    Community of people.  Business, non profit, club, forum, etc.
-    """
-    __tablename__ = 'organization'
+    """Community of people: business, non-profit, club, forum, etc."""
 
-    org_id = Column(Integer,
-                    ForeignKey(Element.element_id),
-                    primary_key=True)
-    webpage = Column(Integer, ForeignKey('webpage.webpage_id'))
-    user_webpage = Column(Integer, ForeignKey('webpage.webpage_id'))
+    __tablename__ = "organization"
 
-    org_places = relationship('OrganizationPlace')
-    addresses = association_proxy('org_places', 'place')
-    
+    id: Mapped[int] = mapped_column(
+        ForeignKey("element.id", ondelete="CASCADE"), primary_key=True
+    )
+    webpage_id: Mapped[int | None] = mapped_column(
+        ForeignKey("webpage.id", ondelete="SET NULL")
+    )
+    user_webpage_id: Mapped[int | None] = mapped_column(
+        ForeignKey("webpage.id", ondelete="SET NULL")
+    )
+
+    webpage: Mapped[Webpage | None] = relationship(foreign_keys=[webpage_id])
+    user_webpage: Mapped[Webpage | None] = relationship(foreign_keys=[user_webpage_id])
+    places: Mapped[list[Place]] = relationship(
+        secondary=organization_place, back_populates="organizations"
+    )
+    accounts: Mapped[list[Account]] = relationship(
+        back_populates="organization", foreign_keys="Account.organization_id"
+    )
+
     __mapper_args__ = {
-        'polymorphic_identity': CLS_INDEX['Organization'],
-        'with_polymorphic': '*',
-        'inherit_condition': (org_id == Element.element_id)
+        "polymorphic_identity": "organization",
+        "inherit_condition": id == Element.id,
     }
-    
-    def __repr__(self):
-        return "<Organization(name='%s', url='%s', user_url='%s')>" % (
-            self.name, self.webpage.url, self.user_webpage.url)
-
-    def as_dict(self):
-        d = Element.as_dict(self)
-
-        return d
-
-
-class OrganizationPlace(Base):
-    """
-    Association table for Organizations and Places with many-to-many semantics.
-    """
-    __tablename__ = 'organization_place'
-
-    org_id = Column(Integer, ForeignKey('organization.org_id'), primary_key=True)
-    place_id = Column(Integer, ForeignKey('place.place_id'), primary_key=True)
