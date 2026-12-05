@@ -29,7 +29,7 @@ Then, from the repository root:
 uv sync                        # creates .venv and installs Python 3.12 if needed
 uv run alembic upgrade head    # creates/updates ./hominy.db
 uv run hominy-seed             # optional: load a few sample records
-uv run uvicorn hominy.main:app --reload
+uv run uvicorn hominy.main.app:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs for interactive API docs.
@@ -65,6 +65,23 @@ Also:
 - `PUT`/`DELETE /api/datafiles/<uuid>/elements/<element uuid>` links or unlinks
   a data file and an element
 
+## Layout
+
+Each entity type has its own package with `models.py` (SQLAlchemy),
+`schemas.py` (Pydantic) and `api.py` (FastAPI router):
+
+```
+hominy/
+  main/          app, database, Element and Note base models, shared API code
+  person/        Person, PersonLink
+  place/         Place
+  organization/  Organization
+  webpage/       Webpage, Account
+  datafile/      DataFile
+migrations/      Alembic migrations
+test/            pytest suite
+```
+
 ## Development
 
 ```sh
@@ -73,7 +90,7 @@ uv run ruff check .            # lint
 uv run ruff format .           # format
 ```
 
-After changing `src/hominy/models.py`, create and review a migration:
+After changing any `hominy/*/models.py`, create and review a migration:
 
 ```sh
 uv run alembic revision --autogenerate -m "describe the change"

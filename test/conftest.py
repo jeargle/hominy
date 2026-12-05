@@ -3,9 +3,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from hominy.db import get_session, make_engine
-from hominy.main import app
-from hominy.models import Base
+from hominy.main.app import app
+from hominy.main.db import get_session, make_engine
+from hominy.main.registry import Base
 
 
 @pytest.fixture

@@ -5,7 +5,11 @@ Usage: ``uv run hominy-seed`` after ``uv run alembic upgrade head``.
 
 from sqlalchemy.orm import Session
 
-from hominy.models import Account, DataFile, Organization, Person, Place, Webpage
+from hominy.datafile.models import DataFile
+from hominy.organization.models import Organization
+from hominy.person.models import Person
+from hominy.place.models import Place
+from hominy.webpage.models import Account, Webpage
 
 
 def seed(session: Session) -> None:
@@ -49,7 +53,7 @@ def seed(session: Session) -> None:
 
 
 def main() -> None:
-    from hominy.db import SessionLocal
+    from hominy.main.db import SessionLocal
 
     with SessionLocal() as session:
         seed(session)

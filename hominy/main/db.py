@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
-from hominy.config import database_url
+from hominy.main.config import database_url
 
 
 def make_engine(url: str | None = None, **kwargs) -> Engine:

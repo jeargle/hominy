@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-hominy-seed = "hominy.seed:main"
+hominy-seed = "hominy.main.seed:main"
 
 [dependency-groups]
 dev = [
@@ -37,7 +37,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["test"]
 
 [tool.ruff.lint.per-file-ignores]
 "migrations/versions/*" = ["E501"]

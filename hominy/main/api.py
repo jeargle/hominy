@@ -1,4 +1,4 @@
-"""Generic CRUD router for Element subclasses."""
+"""Shared API pieces: generic CRUD router, plus element and note endpoints."""
 
 from dataclasses import dataclass, field
 from typing import Annotated
@@ -9,8 +9,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from hominy.db import get_session
-from hominy.models import Element
+from hominy.main import schemas
+from hominy.main.db import get_session
+from hominy.main.models import Element, Note
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
@@ -120,3 +121,54 @@ def make_router(resource: Resource) -> APIRouter:
         session.commit()
 
     return router
+
+
+# Any element, and the notes attached to it.
+
+elements_router = APIRouter(prefix="/elements", tags=["elements"])
+
+
+@elements_router.get("/{uuid}", response_model=schemas.ElementRead)
+def get_any_element(uuid: UUID, session: SessionDep):
+    """Get the common fields of any element, whatever its type."""
+    return get_element(session, Element, uuid)
+
+
+@elements_router.get("/{uuid}/notes", response_model=list[schemas.NoteRead])
+def list_notes(uuid: UUID, session: SessionDep):
+    return get_element(session, Element, uuid).notes
+
+
+@elements_router.post(
+    "/{uuid}/notes",
+    response_model=schemas.NoteRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_note(uuid: UUID, body: schemas.NoteIn, session: SessionDep):
+    note = get_element(session, Element, uuid).add_note(body.text)
+    session.commit()
+    return note
+
+
+notes_router = APIRouter(prefix="/notes", tags=["notes"])
+
+
+def _get_note(session, note_id: int) -> Note:
+    note = session.get(Note, note_id)
+    if note is None:
+        raise HTTPException(404, f"Note {note_id} not found")
+    return note
+
+
+@notes_router.patch("/{note_id}", response_model=schemas.NoteRead)
+def update_note(note_id: int, body: schemas.NoteIn, session: SessionDep):
+    note = _get_note(session, note_id)
+    note.text = body.text
+    session.commit()
+    return note
+
+
+@notes_router.delete("/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_note(note_id: int, session: SessionDep):
+    session.delete(_get_note(session, note_id))
+    session.commit()

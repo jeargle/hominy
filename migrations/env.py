@@ -4,9 +4,9 @@ from logging.config import fileConfig
 
 from alembic import context
 
-from hominy.config import database_url
-from hominy.db import make_engine
-from hominy.models import Base
+from hominy.main.config import database_url
+from hominy.main.db import make_engine
+from hominy.main.registry import Base
 
 config = context.config
 

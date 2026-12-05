@@ -1,7 +1,11 @@
 from sqlalchemy import func, select
 
-from hominy.models import Account, DataFile, Element, Note, Organization, Person
-from hominy.seed import seed
+from hominy.datafile.models import DataFile
+from hominy.main.models import Element, Note
+from hominy.main.seed import seed
+from hominy.organization.models import Organization
+from hominy.person.models import Person
+from hominy.webpage.models import Account
 
 
 def test_seed_data_loads(session):
