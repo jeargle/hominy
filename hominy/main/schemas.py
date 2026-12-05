@@ -33,7 +33,9 @@ class ElementIn(BaseModel):
 
 
 class ElementRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    # from_attributes: build from ORM objects; populate_by_name: also accept
+    # the dicts returned by the CRUD functions (keys are field names).
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     uuid: UUID
     type: str
@@ -54,7 +56,7 @@ class NoteIn(BaseModel):
 
 
 class NoteRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     id: int
     element_uuid: RefUUID = Field(validation_alias="element")

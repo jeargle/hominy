@@ -37,7 +37,29 @@ Open http://127.0.0.1:8000/docs for interactive API docs.
 The database location comes from `HOMINY_DATABASE_URL`
 (default `sqlite:///hominy.db`, relative to where you run the commands).
 
-## API overview
+## Python API
+
+Server-side scripts can use the same CRUD functions the web routes use. Each
+takes a session first, commits its changes, and returns plain dicts:
+
+```python
+from hominy.main.db import SessionLocal
+from hominy.main.api import create_note
+from hominy.person.api import create_person, request_people, update_person
+
+with SessionLocal() as session:
+    jd = create_person(session, name="jd", fullname="Jane Doe")
+    update_person(session, jd["uuid"], sex="f")
+    create_note(session, jd["uuid"], "Found via forum signature")
+    print(request_people(session, q="jd"))
+```
+
+Every type has `create_<x>`, `request_<x>`, `request_<plural>`, `update_<x>`
+and `delete_<x>` (e.g. `create_place`, `request_organizations`,
+`delete_account`). Missing records raise `hominy.main.api.NotFoundError`, and
+references to missing or wrong-type elements raise `InvalidReferenceError`.
+
+## HTTP API overview
 
 Each element type has the same CRUD endpoints:
 
@@ -68,7 +90,8 @@ Also:
 ## Layout
 
 Each entity type has its own package with `models.py` (SQLAlchemy),
-`schemas.py` (Pydantic) and `api.py` (FastAPI router):
+`schemas.py` (Pydantic), `api.py` (Python CRUD functions) and `app.py`
+(FastAPI routes, which are thin wrappers around `api.py`):
 
 ```
 hominy/
