@@ -1,0 +1,8 @@
+Alembic migrations for hominy.
+
+After changing src/hominy/models.py:
+
+    uv run alembic revision --autogenerate -m "describe the change"
+    uv run alembic upgrade head
+
+Review the generated file before committing; autogenerate is a starting point.
