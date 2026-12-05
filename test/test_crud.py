@@ -24,7 +24,7 @@ from hominy.person.api import (
     update_person,
 )
 from hominy.place.api import create_place
-from hominy.webpage.api import create_account, create_webpage, request_account
+from hominy.webpage.api import create_account, create_platform, request_account
 
 
 def test_person_crud(session):
@@ -59,17 +59,20 @@ def test_unknown_field_raises(session):
 
 def test_references(session):
     home = create_place(session, name="home", city="Austin")
-    site = create_webpage(session, name="reddit", url="https://www.reddit.com")
-    org = create_organization(
-        session, name="reddit", webpage_uuid=site["uuid"], place_uuids=[home["uuid"]]
+    org = create_organization(session, name="reddit")
+    site = create_platform(
+        session,
+        name="reddit",
+        url="https://www.reddit.com",
+        organization_uuid=org["uuid"],
     )
     person = create_person(session, name="jd")
     account = create_account(
         session,
-        name="jd_reddit",
+        username="jd_reddit",
         person_uuid=person["uuid"],
         organization_uuid=org["uuid"],
-        webpage_uuid=site["uuid"],
+        platform_uuid=site["uuid"],
     )
 
     assert request_organization(session, org["uuid"])["account_uuids"] == [

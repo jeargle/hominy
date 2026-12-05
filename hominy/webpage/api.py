@@ -1,14 +1,17 @@
-"""CRUD functions for Webpage and Account."""
+"""CRUD functions for Webpage, Platform and Account."""
 
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from hominy.identifier.api import find_or_create_identifier
+from hominy.identifier.models import Identifier
 from hominy.main import api as base
 from hominy.organization.models import Organization
 from hominy.person.models import Person
 from hominy.webpage import schemas
-from hominy.webpage.models import Account, Webpage
+from hominy.webpage.models import Account, Platform, Webpage
 
 #
 # Webpage
@@ -47,6 +50,65 @@ def delete_webpage(session: Session, uuid: UUID | str) -> None:
 
 
 #
+# Platform
+#
+
+PLATFORM = base.Resource(
+    Platform,
+    schemas.PlatformIn,
+    schemas.PlatformRead,
+    refs={
+        "organization_uuid": ("organization", Organization),
+    },
+)
+
+
+def create_platform(session: Session, **values) -> dict:
+    """Create a Platform; keyword arguments are the fields of ``PlatformIn``."""
+    return base.create(session, PLATFORM, values)
+
+
+def request_platform(session: Session, uuid: UUID | str) -> dict:
+    return base.request_one(session, PLATFORM, uuid)
+
+
+def request_platforms(
+    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+) -> list[dict]:
+    """List Platform records; ``q`` filters by a substring of the name."""
+    return base.request_many(session, PLATFORM, q=q, limit=limit, offset=offset)
+
+
+def update_platform(session: Session, uuid: UUID | str, **values) -> dict:
+    """Update only the given fields of a Platform."""
+    return base.update(session, PLATFORM, uuid, values)
+
+
+def delete_platform(session: Session, uuid: UUID | str) -> None:
+    base.delete(session, PLATFORM, uuid)
+
+
+def find_or_create_platform(session: Session, name: str, **values) -> Platform:
+    """Platform with this name (case-insensitive), created if missing.
+
+    Returns the ORM object and doesn't commit; used by importers. ``values``
+    only fill in fields that are still empty.
+    """
+    platform = session.scalar(
+        select(Platform)
+        .where(func.lower(Platform.name) == name.lower())
+        .order_by(Platform.id)
+    )
+    if platform is None:
+        platform = Platform(name=name)
+        session.add(platform)
+    for key, value in values.items():
+        if value and not getattr(platform, key):
+            setattr(platform, key, value)
+    return platform
+
+
+#
 # Account
 #
 
@@ -55,16 +117,44 @@ ACCOUNT = base.Resource(
     schemas.AccountIn,
     schemas.AccountRead,
     refs={
+        "platform_uuid": ("platform", Platform),
+        "identifier_uuid": ("identifier", Identifier),
         "person_uuid": ("person", Person),
         "organization_uuid": ("organization", Organization),
-        "webpage_uuid": ("webpage", Webpage),
     },
 )
 
 
+def _account_values(session: Session, values: dict) -> dict:
+    """Turn the ``username`` shortcut into ``identifier_uuid``."""
+    values = dict(values)
+    username = values.pop("username", None)
+    if username:
+        identifier = find_or_create_identifier(session, "username", username)
+        values["identifier_uuid"] = identifier.uuid
+        values.setdefault("name", identifier.value)
+    return values
+
+
+def _fill_url(account: Account) -> None:
+    if not account.url and account.platform and account.identifier:
+        account.url = account.platform.profile_url_for(account.identifier.value)
+
+
 def create_account(session: Session, **values) -> dict:
-    """Create a Account; keyword arguments are the fields of ``AccountIn``."""
-    return base.create(session, ACCOUNT, values)
+    """Create an Account; keyword arguments are the fields of ``AccountIn``.
+
+    ``username="jd"`` finds or creates the username Identifier. If the
+    platform has a ``profile_url`` template, the account's url is filled in.
+    """
+    account = base.get_element(
+        session,
+        Account,
+        base.create(session, ACCOUNT, _account_values(session, values))["uuid"],
+    )
+    _fill_url(account)
+    session.commit()
+    return ACCOUNT.as_dict(account)
 
 
 def request_account(session: Session, uuid: UUID | str) -> dict:
@@ -79,8 +169,8 @@ def request_accounts(
 
 
 def update_account(session: Session, uuid: UUID | str, **values) -> dict:
-    """Update only the given fields of a Account."""
-    return base.update(session, ACCOUNT, uuid, values)
+    """Update only the given fields of an Account."""
+    return base.update(session, ACCOUNT, uuid, _account_values(session, values))
 
 
 def delete_account(session: Session, uuid: UUID | str) -> None:

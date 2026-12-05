@@ -17,6 +17,9 @@ def create(client, path, /, **body):
         ("organizations", {"name": "acme"}),
         ("people", {"name": "jd", "fullname": "Jane Doe"}),
         ("accounts", {"name": "jd123"}),
+        ("platforms", {"name": "GitHub", "profile_url": "https://github.com/{}"}),
+        ("identifiers", {"kind": "email", "value": "jd@example.com"}),
+        ("projects", {"name": "case 1"}),
         ("datafiles", {"name": "shot.png", "path": "/tmp"}),
     ],
 )
@@ -31,7 +34,8 @@ def test_crud_round_trip(client, path, body):
 
     patched = client.patch(item_url, json={"description": "updated"}).json()
     assert patched["description"] == "updated"
-    assert patched["name"] == body["name"]  # untouched fields are kept
+    first = next(iter(body))
+    assert patched[first] == created[first]  # untouched fields are kept
 
     assert client.delete(item_url).status_code == 204
     assert client.get(item_url).status_code == 404
@@ -65,18 +69,34 @@ def test_missing_item_404(client):
 def test_account_references(client):
     person = create(client, "people", name="jd")
     org = create(client, "organizations", name="reddit")
-    site = create(client, "webpages", name="reddit")
+    site = create(
+        client,
+        "platforms",
+        name="reddit",
+        profile_url="https://www.reddit.com/user/{}",
+        organization_uuid=org["uuid"],
+    )
     account = create(
         client,
         "accounts",
-        name="jd_reddit",
+        username="jd_reddit",
         person_uuid=person["uuid"],
         organization_uuid=org["uuid"],
-        webpage_uuid=site["uuid"],
+        platform_uuid=site["uuid"],
     )
     assert account["person_uuid"] == person["uuid"]
     assert account["organization_uuid"] == org["uuid"]
-    assert account["webpage_uuid"] == site["uuid"]
+    assert account["platform_uuid"] == site["uuid"]
+    assert account["name"] == "jd_reddit"
+    assert account["url"] == "https://www.reddit.com/user/jd_reddit"
+    identifier = client.get(f"/api/identifiers/{account['identifier_uuid']}").json()
+    assert (identifier["kind"], identifier["value"]) == ("username", "jd_reddit")
+    assert identifier["account_uuids"] == [account["uuid"]]
+
+    site = client.get(f"/api/platforms/{site['uuid']}").json()
+    assert site["account_uuids"] == [account["uuid"]]
+    org = client.get(f"/api/organizations/{org['uuid']}").json()
+    assert org["platform_uuids"] == [site["uuid"]]
 
     person = client.get(f"/api/people/{person['uuid']}").json()
     assert person["account_uuids"] == [account["uuid"]]
@@ -98,26 +118,6 @@ def test_reference_to_wrong_type_rejected(client):
         "/api/accounts", json={"name": "a", "person_uuid": str(uuid.uuid4())}
     )
     assert response.status_code == 422
-
-
-def test_places_on_people_and_organizations(client):
-    home = create(client, "places", name="home")
-    office = create(client, "places", name="office")
-    person = create(client, "people", name="jd", place_uuids=[home["uuid"]])
-    assert person["place_uuids"] == [home["uuid"]]
-
-    org = create(
-        client,
-        "organizations",
-        name="acme",
-        place_uuids=[office["uuid"], home["uuid"]],
-    )
-    assert sorted(org["place_uuids"]) == sorted([office["uuid"], home["uuid"]])
-
-    person = client.patch(
-        f"/api/people/{person['uuid']}", json={"place_uuids": []}
-    ).json()
-    assert person["place_uuids"] == []
 
 
 def test_notes(client):
@@ -164,3 +164,73 @@ def test_index_redirects_to_docs(client):
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 307
     assert response.headers["location"] == "/docs"
+
+
+def test_relationships(client):
+    jd = create(client, "people", name="jd")
+    home = create(client, "places", name="home")
+    rel = create(
+        client,
+        "relationships",
+        from_uuid=jd["uuid"],
+        to_uuid=home["uuid"],
+        kind="lives_at",
+        start_date="2020-01-01",
+    )
+    assert rel["start_date"] == "2020-01-01"
+    listed = client.get(f"/api/relationships?element={home['uuid']}").json()
+    assert [r["uuid"] for r in listed] == [rel["uuid"]]
+    assert client.get("/api/relationships?kind=knows").json() == []
+
+    bad = client.patch(
+        f"/api/relationships/{rel['uuid']}", json={"end_date": "2019-01-01"}
+    )
+    assert bad.status_code == 422
+    missing = client.post("/api/relationships", json={"from_uuid": jd["uuid"]})
+    assert missing.status_code == 422
+
+
+def test_duplicate_identifier_conflict(client):
+    create(client, "identifiers", kind="email", value="a@b.c")
+    response = client.post("/api/identifiers", json={"kind": "email", "value": "A@B.C"})
+    assert response.status_code == 409
+    listed = client.get("/api/identifiers?kind=email&q=b.c").json()
+    assert [i["value"] for i in listed] == ["a@b.c"]
+
+
+def test_sources(client):
+    jd = create(client, "people", name="jd")
+    sources_url = f"/api/elements/{jd['uuid']}/sources"
+    source = client.post(
+        sources_url,
+        json={
+            "url": "https://example.com",
+            "retrieved_at": "2026-12-01T10:00:00Z",
+            "confidence": 0.9,
+        },
+    )
+    assert source.status_code == 201, source.text
+    source = source.json()
+    assert client.get(sources_url).json() == [source]
+
+    patched = client.patch(f"/api/sources/{source['id']}", json={"confidence": 0.2})
+    assert patched.json()["confidence"] == 0.2
+    assert client.post(sources_url, json={"confidence": 2}).status_code == 422
+    assert client.delete(f"/api/sources/{source['id']}").status_code == 204
+    assert client.get(f"/api/sources/{source['id']}").status_code == 404
+
+
+def test_projects_and_search(client):
+    jd = create(client, "people", name="jd")
+    acme = create(client, "organizations", name="acme")
+    case = create(client, "projects", name="case")
+    member_url = f"/api/projects/{case['uuid']}/elements"
+    client.put(f"{member_url}/{jd['uuid']}")
+    client.put(f"{member_url}/{acme['uuid']}")
+    client.delete(f"{member_url}/{acme['uuid']}")
+
+    found = client.get(f"/api/elements?project={case['uuid']}").json()
+    assert [e["uuid"] for e in found] == [jd["uuid"]]
+    assert found[0]["project_uuids"] == [case["uuid"]]
+    assert len(client.get("/api/elements?type=organization").json()) == 1
+    assert len(client.get("/api/elements").json()) == 3

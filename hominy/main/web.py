@@ -9,7 +9,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from hominy.main.api import InvalidReferenceError, NotFoundError
+from hominy.main.api import (
+    DuplicateError,
+    InvalidReferenceError,
+    InvalidValueError,
+    NotFoundError,
+)
 from hominy.main.db import get_session
 
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -25,20 +30,26 @@ def crud_router(
     request_many: Callable,
     update: Callable,
     delete: Callable,
+    list_route: bool = True,
 ) -> APIRouter:
     """List/create/get/patch/delete routes at ``/<path>`` that call the
-    given CRUD functions."""
+    given CRUD functions. Pass ``list_route=False`` to write a list route
+    with extra filters yourself."""
     SchemaIn = schema_in
     router = APIRouter(prefix=f"/{path}", tags=[path])
 
-    @router.get("", response_model=list[schema_read])
-    def list_items(
-        session: SessionDep,
-        q: Annotated[str | None, Query(description="Substring match on name")] = None,
-        limit: Annotated[int, Query(ge=1, le=1000)] = 100,
-        offset: Annotated[int, Query(ge=0)] = 0,
-    ):
-        return request_many(session, q=q, limit=limit, offset=offset)
+    if list_route:
+
+        @router.get("", response_model=list[schema_read])
+        def list_items(
+            session: SessionDep,
+            q: Annotated[
+                str | None, Query(description="Substring match on name")
+            ] = None,
+            limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+            offset: Annotated[int, Query(ge=0)] = 0,
+        ):
+            return request_many(session, q=q, limit=limit, offset=offset)
 
     @router.post("", response_model=schema_read, status_code=status.HTTP_201_CREATED)
     def create_item(body: SchemaIn, session: SessionDep):  # type: ignore[valid-type]
@@ -69,3 +80,11 @@ def add_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(InvalidReferenceError)
     def _invalid_reference(_request: Request, exc: InvalidReferenceError):
         return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.exception_handler(InvalidValueError)
+    def _invalid_value(_request: Request, exc: InvalidValueError):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.exception_handler(DuplicateError)
+    def _duplicate(_request: Request, exc: DuplicateError):
+        return JSONResponse({"detail": str(exc)}, status_code=409)

@@ -4,26 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Column, ForeignKey, Table
+from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from hominy.main.models import Base, Element
+from hominy.main.models import Element
 
 if TYPE_CHECKING:
-    from hominy.place.models import Place
-    from hominy.webpage.models import Account, Webpage
-
-
-organization_place = Table(
-    "organization_place",
-    Base.metadata,
-    Column(
-        "organization_id",
-        ForeignKey("organization.id", ondelete="CASCADE"),
-        primary_key=True,
-    ),
-    Column("place_id", ForeignKey("place.id", ondelete="CASCADE"), primary_key=True),
-)
+    from hominy.webpage.models import Account, Platform, Webpage
 
 
 class Organization(Element):
@@ -43,8 +30,8 @@ class Organization(Element):
 
     webpage: Mapped[Webpage | None] = relationship(foreign_keys=[webpage_id])
     user_webpage: Mapped[Webpage | None] = relationship(foreign_keys=[user_webpage_id])
-    places: Mapped[list[Place]] = relationship(
-        secondary=organization_place, back_populates="organizations"
+    platforms: Mapped[list[Platform]] = relationship(
+        back_populates="organization", foreign_keys="Platform.organization_id"
     )
     accounts: Mapped[list[Account]] = relationship(
         back_populates="organization", foreign_keys="Account.organization_id"

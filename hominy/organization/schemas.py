@@ -12,11 +12,10 @@ from hominy.main.schemas import ElementIn, ElementRead, RefUUID, RefUUIDs
 class OrganizationIn(ElementIn):
     webpage_uuid: UUID | None = None
     user_webpage_uuid: UUID | None = None
-    place_uuids: list[UUID] | None = None
 
 
 class OrganizationRead(ElementRead):
     webpage_uuid: RefUUID = Field(None, validation_alias="webpage")
     user_webpage_uuid: RefUUID = Field(None, validation_alias="user_webpage")
-    place_uuids: RefUUIDs = Field(default_factory=list, validation_alias="places")
+    platform_uuids: RefUUIDs = Field(default_factory=list, validation_alias="platforms")
     account_uuids: RefUUIDs = Field(default_factory=list, validation_alias="accounts")

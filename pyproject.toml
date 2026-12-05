@@ -1,6 +1,6 @@
 [project]
 name = "hominy"
-version = "0.2.0"
+version = "0.3.0"
 description = "Simple OSINT database for people, online accounts, and organizations."
 readme = "README.md"
 authors = [{ name = "John Eargle" }]

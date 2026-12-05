@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
 
 
 def _uuid_of(value: Any) -> Any:
@@ -44,6 +44,7 @@ class ElementRead(BaseModel):
     description: str | None
     created_at: datetime
     updated_at: datetime
+    project_uuids: RefUUIDs = Field(default_factory=list, validation_alias="projects")
 
 
 # Note
@@ -61,4 +62,30 @@ class NoteRead(BaseModel):
     id: int
     element_uuid: RefUUID = Field(validation_alias="element")
     text: str
+    created_at: datetime
+
+
+# Source (provenance)
+
+
+class SourceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    url: str | None = None
+    retrieved_at: AwareDatetime | None = None
+    confidence: float | None = Field(None, ge=0, le=1)
+    datafile_uuid: UUID | None = None
+    description: str | None = None
+
+
+class SourceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    id: int
+    element_uuid: RefUUID = Field(validation_alias="element")
+    url: str | None
+    retrieved_at: datetime | None
+    confidence: float | None
+    datafile_uuid: RefUUID = Field(None, validation_alias="datafile")
+    description: str | None
     created_at: datetime

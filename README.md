@@ -3,8 +3,12 @@
 Simple OSINT database for people, online accounts, and organizations.
 
 hominy stores **people**, **organizations**, **places**, **webpages**, online
-**accounts** and **data files**, plus free-text **notes** on any of them, in a
-SQLite database behind a JSON API.
+**platforms** and **accounts**, **identifiers** (emails, phone numbers,
+usernames, domains...), **data files** and **projects**, in a SQLite database
+behind a JSON API. Any two of these can be linked by a typed, dated
+**relationship**, and anything (relationships included) can carry free-text
+**notes** and **sources** recording where a fact came from, when, and how far
+it's trusted.
 
 ## Stack
 
@@ -34,6 +38,12 @@ uv run uvicorn hominy.main.app:app --reload
 
 Open http://127.0.0.1:8000/docs for interactive API docs.
 
+Upgrading an existing database from 0.2 (`uv run alembic upgrade head`)
+moves place and person links into relationships, turns webpages used by
+accounts into platforms, and account names into username identifiers. Copy
+`hominy.db` first if you want to keep the old version; downgrading loses the
+new data.
+
 The database location comes from `HOMINY_DATABASE_URL`
 (default `sqlite:///hominy.db`, relative to where you run the commands).
 
@@ -43,21 +53,125 @@ Server-side scripts can use the same CRUD functions the web routes use. Each
 takes a session first, commits its changes, and returns plain dicts:
 
 ```python
+from datetime import UTC, datetime
+
 from hominy.main.db import SessionLocal
-from hominy.main.api import create_note
+from hominy.main.api import create_note, create_source, request_elements
+from hominy.identifier.api import create_identifier
 from hominy.person.api import create_person, request_people, update_person
+from hominy.project.api import add_to_project, create_project
+from hominy.relationship.api import create_relationship
+from hominy.webpage.api import create_account, create_platform
 
 with SessionLocal() as session:
+    case = create_project(session, name="forum case")
     jd = create_person(session, name="jd", fullname="Jane Doe")
     update_person(session, jd["uuid"], sex="f")
     create_note(session, jd["uuid"], "Found via forum signature")
-    print(request_people(session, q="jd"))
+
+    email = create_identifier(session, kind="email", value="JD@example.com")
+    uses = create_relationship(
+        session, from_uuid=jd["uuid"], to_uuid=email["uuid"], kind="uses"
+    )
+    create_source(
+        session,
+        uses["uuid"],
+        url="https://forum.example.com/post/123",
+        retrieved_at=datetime.now(UTC),
+        confidence=0.8,
+    )
+
+    github = create_platform(
+        session,
+        name="GitHub",
+        url="https://github.com",
+        profile_url="https://github.com/{}",
+    )
+    create_account(
+        session,
+        username="jdoe",
+        platform_uuid=github["uuid"],
+        person_uuid=jd["uuid"],
+    )  # url filled in from profile_url
+
+    add_to_project(session, case["uuid"], jd["uuid"], email["uuid"])
+    print(request_elements(session, identifier="jdoe"))
 ```
 
 Every type has `create_<x>`, `request_<x>`, `request_<plural>`, `update_<x>`
 and `delete_<x>` (e.g. `create_place`, `request_organizations`,
-`delete_account`). Missing records raise `hominy.main.api.NotFoundError`, and
-references to missing or wrong-type elements raise `InvalidReferenceError`.
+`delete_account`). Missing records raise `hominy.main.api.NotFoundError`,
+references to missing or wrong-type elements raise `InvalidReferenceError`,
+a duplicate identifier raises `DuplicateError`, and bad values (a missing
+required field, an end date before the start date) raise `InvalidValueError`.
+
+### Relationships
+
+A `Relationship` links any two elements: `from_uuid`, `to_uuid`, a free-form
+`kind` (lowercased, spaces become underscores: `lives_at`, `works_for`,
+`parent_of`, `uses`, `knows`...) and optional `start_date`/`end_date`. It's an
+element itself, so it can have notes, sources, data files and projects.
+Deleting either end deletes the relationship.
+
+### Identifiers
+
+An `Identifier` has a `kind` (`email`, `phone`, `username`, `domain`, `ip`,
+`url`, or anything else) and a `value`, normalized so each is stored once:
+emails and domains are lowercased, phone numbers keep only digits and a
+leading `+`, usernames lose a leading `@`. `find_or_create_identifier()`
+returns the existing one. Link identifiers to people or organizations with
+relationships; accounts point to their username identifier directly.
+
+### Platforms and accounts
+
+A `Platform` is an online service (reddit, GitHub, an IRC network) with an
+optional owning organization and a `profile_url` template such as
+`https://github.com/{}`. An `Account` is an identifier on a platform, owned by
+a person or an organization. `create_account(..., username="jd")` finds or
+creates the username identifier. A `Webpage` is now just a web page.
+
+### Sources (provenance)
+
+`create_source(session, element_uuid, url=..., retrieved_at=..., confidence=...,
+datafile_uuid=..., description=...)` records where a fact came from;
+`retrieved_at` must be timezone-aware and `confidence` is between 0 and 1. An
+element can have any number of sources.
+
+### Projects
+
+A `Project` groups elements for an investigation. Membership is
+many-to-many: `add_to_project()`/`remove_from_project()`, or set
+`element_uuids` on the project. Every element's `project_uuids` lists its
+projects.
+
+### Search
+
+`request_elements(session, q=, type=, project_uuid=, identifier=)` searches
+every type at once. `identifier` matches identifier values and also returns
+the accounts using them, the owners of those accounts, and anything linked to
+a matching identifier by a relationship.
+
+### Importing Sherlock and Maigret results
+
+```python
+from hominy.importer.api import import_maigret, import_sherlock
+
+with SessionLocal() as session:
+    with open("reports/report_jdoe_simple.json") as f:  # maigret --json simple
+        import_maigret(session, f.read(), project_uuid=case["uuid"])
+    with open("jdoe.csv") as f:  # sherlock --csv
+        import_sherlock(session, f.read(), person_uuid=jd["uuid"])
+    with open("jdoe.txt") as f:  # sherlock's default output
+        import_sherlock(session, f.read(), username="jdoe")
+```
+
+Maigret's `simple` and `ndjson` JSON reports and Sherlock's CSV and text
+output are supported (Sherlock has no JSON output). Each found account
+becomes an Account on a Platform (matched by name, case-insensitively, or
+created), with a username Identifier and a Source naming the tool, the
+profile URL and the time. Re-importing reuses existing records and adds a new
+Source. Optional arguments: `project_uuid`, `person_uuid` (owner for accounts
+that have none), `retrieved_at` and `confidence`.
 
 ## HTTP API overview
 
@@ -69,7 +183,11 @@ Each element type has the same CRUD endpoints:
 | Organization  | `/api/organizations`  |
 | Place         | `/api/places`         |
 | Webpage       | `/api/webpages`       |
+| Platform      | `/api/platforms`      |
 | Account       | `/api/accounts`       |
+| Identifier    | `/api/identifiers`    |
+| Relationship  | `/api/relationships`  |
+| Project       | `/api/projects`       |
 | DataFile      | `/api/datafiles`      |
 
 - `GET /api/<type>?q=<name substring>&limit=&offset=` lists
@@ -77,15 +195,30 @@ Each element type has the same CRUD endpoints:
 - `GET`, `PATCH`, `DELETE /api/<type>/<uuid>` read, partially update, delete
 
 Links between elements are given as UUIDs, e.g. `person_uuid` on an account or
-`place_uuids` on a person.
+`from_uuid`/`to_uuid` on a relationship. `GET /api/relationships` also takes
+`element=<uuid>` and `kind=`; `GET /api/identifiers` takes `kind=`.
 
 Also:
 
+- `GET /api/elements?q=&type=&project=&identifier=` searches all elements
 - `GET /api/elements/<uuid>` returns any element's common fields
 - `GET`/`POST /api/elements/<uuid>/notes` lists or adds notes;
   `PATCH`/`DELETE /api/notes/<id>` edits or removes one
+- `GET`/`POST /api/elements/<uuid>/sources` lists or adds sources;
+  `GET`/`PATCH`/`DELETE /api/sources/<id>` reads, edits or removes one
 - `PUT`/`DELETE /api/datafiles/<uuid>/elements/<element uuid>` links or unlinks
   a data file and an element
+- `PUT`/`DELETE /api/projects/<uuid>/elements/<element uuid>` adds or removes a
+  project member
+- `POST /api/import/maigret` and `POST /api/import/sherlock` import a report
+  sent as the request body, with `project`, `person`, `retrieved_at`,
+  `confidence` (and, for Sherlock text output, `username`) as query
+  parameters:
+
+  ```sh
+  curl --data-binary @report_jdoe_simple.json \
+      "http://127.0.0.1:8000/api/import/maigret?project=<uuid>"
+  ```
 
 ## Layout
 
@@ -95,12 +228,17 @@ Each entity type has its own package with `models.py` (SQLAlchemy),
 
 ```
 hominy/
-  main/          app, database, Element and Note base models, shared API code
-  person/        Person, PersonLink
+  main/          app, database, Element, Note and Source models, shared API
+                 code, search
+  person/        Person
   place/         Place
   organization/  Organization
-  webpage/       Webpage, Account
+  webpage/       Webpage, Platform, Account
+  identifier/    Identifier
+  relationship/  Relationship
+  project/       Project
   datafile/      DataFile
+  importer/      Sherlock and Maigret import (api.py, app.py; no models)
 migrations/      Alembic migrations
 test/            pytest suite
 ```
@@ -125,7 +263,7 @@ missing.
 
 ## Roadmap
 
-1. Modernized backend (this version) — #31
+1. Modernized backend — #31
 2. Data model rework for OSINT: relationships, identifiers, provenance,
-   projects — #32
+   projects (this version) — #32
 3. Server-rendered UI with Jinja and HTMX — #33
