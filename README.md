@@ -68,8 +68,9 @@ nothing is fetched from a CDN.
 - **Create and edit forms** for every type, also usable without JavaScript.
 - **Search** (`/search`) across names and identifier values.
 - **Graph** (`/graph/<uuid>`): the connections around an element. Click a
-  node to center on it, choose how many steps out to show, and turn element
-  types on or off. Its data comes from `GET /api/elements/<uuid>/graph`.
+  node to see its details, double-click it to center on it, choose how many
+  steps out to show, and turn element types on or off. Dragging a node
+  moves it without changing the center. Its data comes from `GET /api/elements/<uuid>/graph`.
 
 The pages call the same CRUD functions as the JSON API and scripts.
 
