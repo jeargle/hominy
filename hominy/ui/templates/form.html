@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_fields.html" import render_fields, render_link %}
+{% from "_fields.html" import render_fields, render_link, render_project %}
 {% block title %}{% if record is defined %}Edit {{ label_of(record) }}{% else %}New {{ uitype.label.lower() }}{% endif %}{% endblock %}
 {% block content %}
 {% if record is defined %}
@@ -13,7 +13,8 @@
 {% endif %}
 <form class="edit" method="post" action="{{ action }}">
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  {{ render_fields(fields, values, names) }}
+  {% if record is not defined and uitype.type not in ("project", "relationship") %}{{ render_project(projects, values) }}{% endif %}
+  {{ render_fields(fields, values, names, scope=scope) }}
   {{ render_link(link, link_values|default({}), kinds) }}
   <div class="actions">
     <button class="primary">{{ "Save" if record is defined else "Create" }}</button>

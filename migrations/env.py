@@ -37,6 +37,14 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     engine = make_engine(get_url())
     with engine.connect() as connection:
+        if connection.dialect.name == "sqlite":
+            # Batch mode rebuilds a table by copying it and dropping the old
+            # one; with foreign keys on, dropping it would run the ON DELETE
+            # actions of the tables that point to it (e.g. account rows
+            # losing their identifier). The pragma only works outside a
+            # transaction, so set it and end the one it started.
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

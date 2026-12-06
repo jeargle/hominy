@@ -1,4 +1,4 @@
-{% from "_fields.html" import render_fields, render_link %}
+{% from "_fields.html" import render_fields, render_link, render_project %}
 <form class="edit" method="post" action="/{{ uitype.plural }}/new"
       hx-post="/{{ uitype.plural }}/new" hx-target="#dialog">
   <div class="dialog-head">
@@ -6,7 +6,8 @@
     <button type="button" class="link-button" data-close-dialog aria-label="Close">✕</button>
   </div>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  {{ render_fields(fields, values, names, "d") }}
+  {% if uitype.type not in ("project", "relationship") %}{{ render_project(projects, values, "d") }}{% endif %}
+  {{ render_fields(fields, values, names, "d", scope) }}
   {{ render_link(link, link_values|default({}), kinds) }}
   <div class="actions">
     <button class="primary">Create</button>

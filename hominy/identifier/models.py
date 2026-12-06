@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from hominy.main.models import Element
@@ -42,10 +42,13 @@ class Identifier(Element):
 
     Link it to people and organizations with Relationships (e.g. person
     "uses" identifier); accounts point to their username Identifier directly.
+
+    Each ``(kind, value)`` is stored once per project (checked in the CRUD
+    layer): separate projects keep their own copies.
     """
 
     __tablename__ = "identifier"
-    __table_args__ = (UniqueConstraint("kind", "value"),)
+    __table_args__ = (Index("ix_identifier_kind_value", "kind", "value"),)
 
     id: Mapped[int] = mapped_column(
         ForeignKey("element.id", ondelete="CASCADE"), primary_key=True

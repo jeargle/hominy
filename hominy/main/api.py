@@ -6,9 +6,11 @@ and the web routes both go through these functions:
 
     from hominy.main.db import SessionLocal
     from hominy.person.api import create_person, request_people
+    from hominy.project.api import create_project
 
     with SessionLocal() as session:
-        create_person(session, name="jd", fullname="Jane Doe")
+        case = create_project(session, name="case")
+        create_person(session, name="jd", project_uuids=[case["uuid"]])
         people = request_people(session, q="jd")
 
 Functions take a SQLAlchemy session first, commit their changes, and return
@@ -49,6 +51,17 @@ class MissingFieldError(InvalidValueError):
     """A field required to create a record wasn't given."""
 
 
+class ProjectRuleError(InvalidValueError):
+    """The change would break a project rule: every element (other than
+    projects and relationships) belongs to at least one project, and linked
+    elements share a project."""
+
+
+#: Element types that are never project members: projects contain elements,
+#: and relationships belong to the projects their two ends share.
+NOT_MEMBERS = ("project", "relationship")
+
+
 def commit(session: Session) -> None:
     """Commit, turning unique-constraint violations into DuplicateError."""
     try:
@@ -67,6 +80,9 @@ class Resource:
     fields holding a list of UUIDs. ``required`` names fields that must be
     given (and not None) on create. ``prepare`` may rewrite validated values
     before they are applied (e.g. to normalize them).
+
+    Every type except Project and Relationship also takes ``project_uuids``:
+    the projects the element belongs to. At least one is required on create.
     """
 
     model: type[Element]
@@ -76,6 +92,9 @@ class Resource:
     list_refs: dict[str, tuple[str, type[Element]]] = field(default_factory=dict)
     required: tuple[str, ...] = ()
     prepare: Callable[[Element, dict], dict] | None = None
+    #: Extra checks once the change is flushed, before commit (e.g. no
+    #: duplicate identifier in the same project). Raise to roll back.
+    check: Callable[[Session, Element], None] | None = None
 
     def as_dict(self, obj: Element) -> dict[str, Any]:
         return self.schema_read.model_validate(obj).model_dump()
@@ -120,7 +139,9 @@ def _apply(
         data = resource.prepare(obj, data)
     with session.no_autoflush:
         for key, value in data.items():
-            if key in resource.refs:
+            if key == "project_uuids":
+                _set_projects(session, obj, value)
+            elif key in resource.refs:
                 attr, target = resource.refs[key]
                 ref = None if value is None else _get_ref(session, target, value)
                 setattr(obj, attr, ref)
@@ -132,11 +153,46 @@ def _apply(
                 setattr(obj, key, value)
 
 
+def _set_projects(session: Session, obj: Element, uuids) -> None:
+    from hominy.project.models import Project
+
+    if type(obj).__mapper__.polymorphic_identity in NOT_MEMBERS:
+        if uuids:
+            raise ProjectRuleError(
+                f"a {type(obj).__name__.lower()} can't be a project member"
+            )
+        return
+    obj.projects = [_get_ref(session, Project, u) for u in dict.fromkeys(uuids or [])]
+
+
+def _members_of(obj: Element) -> list[Element]:
+    return list(getattr(obj, "elements", [])) if obj.type == "project" else []
+
+
+def save(session: Session, resource: Resource | None, *elements: Element) -> None:
+    """Flush, check the project rules (and ``resource.check``) for the
+    given elements, then commit. Any failure rolls the change back."""
+    try:
+        session.flush()
+        check_project_rules(session, elements)
+        if resource is not None and resource.check is not None:
+            for element in elements:
+                resource.check(session, element)
+    except Exception:
+        session.rollback()
+        raise
+    commit(session)
+
+
 def create(session: Session, resource: Resource, values: dict) -> dict:
     obj = resource.model()
-    _apply(session, resource, obj, values, creating=True)
+    try:
+        _apply(session, resource, obj, values, creating=True)
+    except Exception:
+        session.rollback()
+        raise
     session.add(obj)
-    commit(session)
+    save(session, resource, obj, *_members_of(obj))
     return resource.as_dict(obj)
 
 
@@ -164,8 +220,13 @@ def update(
 ) -> dict:
     """Partial update: only the keys given in ``values`` are changed."""
     obj = get_element(session, resource.model, uuid)
-    _apply(session, resource, obj, values)
-    commit(session)
+    before = _members_of(obj)
+    try:
+        _apply(session, resource, obj, values)
+    except Exception:
+        session.rollback()
+        raise
+    save(session, resource, obj, *before, *_members_of(obj))
     return resource.as_dict(obj)
 
 
@@ -261,46 +322,39 @@ def count_elements(session: Session) -> dict[str, int]:
     return dict(session.execute(stmt).all())
 
 
-def request_graph(
-    session: Session,
-    uuid: UUID | str,
-    depth: int = 1,
-    max_nodes: int = 300,
-) -> dict:
-    """The neighbourhood of an element, as nodes and edges.
-
-    Follows relationships and the direct links between elements (account to
-    platform, identifier, person and organization; platform to organization;
-    organization to its webpages; project to members; data file to elements)
-    out to ``depth`` steps. Relationships are edges, never nodes; asking for
-    the graph of a relationship centers it on its ``from`` element.
-
-    Returns ``{"center": uuid, "nodes": [...], "edges": [...],
-    "truncated": bool}``. Each node has ``uuid``, ``type``, ``name`` and
-    ``depth`` (steps from the center); each edge has ``source`` and
-    ``target`` (UUIDs), ``kind``, and ``uuid`` (the Relationship's, or None
-    for a direct link). Expansion stops once ``max_nodes`` is reached.
-    """
+def link_rows(session: Session, ids: Iterable[int] | None = None) -> list[tuple]:
+    """Links between elements, as ``(from_id, to_id, kind, relationship_id)``
+    rows: every Relationship (``relationship_id`` set), plus the direct links
+    (account to platform, username, person and organization; platform to
+    organization; organization to its webpages; data file to elements), which
+    have ``relationship_id`` None. With ``ids``, only links touching those
+    element ids. Project membership isn't a link."""
     from hominy.datafile.models import datafile_element
     from hominy.organization.models import Organization
-    from hominy.project.models import project_element
     from hominy.relationship.models import Relationship
     from hominy.webpage.models import Account, Platform
-
-    center = get_element(session, Element, uuid)
-    if isinstance(center, Relationship):
-        center = center.from_element
 
     rel = Relationship.__table__
     acc = Account.__table__
     plat = Platform.__table__
     org = Organization.__table__
-    proj = project_element
     df = datafile_element
-    relationship_ids = select(rel.c.id)
+    ids = None if ids is None else list(ids)
 
+    def touching(a, b):
+        return [] if ids is None else [a.in_(ids) | b.in_(ids)]
+
+    rows = [
+        tuple(row)
+        for row in session.execute(
+            select(rel.c.from_id, rel.c.to_id, rel.c.kind, rel.c.id).where(
+                *touching(rel.c.from_id, rel.c.to_id)
+            )
+        )
+    ]
+    relationship_ids = select(rel.c.id)
     # (from column, to column, kind) for each direct link
-    links = [
+    direct = [
         (acc.c.person_id, acc.c.id, "has_account"),
         (acc.c.organization_id, acc.c.id, "has_account"),
         (acc.c.id, acc.c.platform_id, "on"),
@@ -308,48 +362,183 @@ def request_graph(
         (plat.c.id, plat.c.organization_id, "run_by"),
         (org.c.id, org.c.webpage_id, "website"),
         (org.c.id, org.c.user_webpage_id, "user_pages"),
-        (proj.c.project_id, proj.c.element_id, "includes"),
         (df.c.datafile_id, df.c.element_id, "about"),
     ]
+    for src, dst, kind in direct:
+        stmt = select(src, dst).where(
+            src.is_not(None),
+            dst.is_not(None),
+            src.not_in(relationship_ids),
+            dst.not_in(relationship_ids),
+            *touching(src, dst),
+        )
+        rows += [(a, b, kind, None) for a, b in session.execute(stmt)]
+    return rows
 
-    depths = {center.id: 0}
+
+def _project_ids(session: Session, ids: Iterable[int]) -> dict[int, set[int]]:
+    from hominy.project.models import project_element as pe
+
+    found: dict[int, set[int]] = {i: set() for i in ids}
+    stmt = select(pe.c.element_id, pe.c.project_id).where(
+        pe.c.element_id.in_(list(found))
+    )
+    for element_id, project_id in session.execute(stmt):
+        found[element_id].add(project_id)
+    return found
+
+
+def _rule_violations(session: Session, ids: list[int] | None) -> list[str]:
+    """Readable descriptions of broken project rules for those element ids
+    (all elements if None)."""
+    from hominy.relationship.models import Relationship
+
+    stmt = select(Element.id, Element.type, Element.name)
+    if ids is not None:
+        stmt = stmt.where(Element.id.in_(ids))
+    info = {i: (t, n) for i, t, n in session.execute(stmt)}
+
+    def label(i):
+        t, n = (
+            info.get(i)
+            or session.execute(
+                select(Element.type, Element.name).where(Element.id == i)
+            ).one()
+        )
+        return f"{t} {n!r}" if n else f"{t} #{i}"
+
+    problems = []
+    members = [i for i, (t, _n) in info.items() if t not in NOT_MEMBERS]
+    rows = link_rows(session, None if ids is None else list(info))
+    # The ends of relationships being checked count too.
+    rel_ids = [i for i, (t, _n) in info.items() if t == "relationship"]
+    if rel_ids:
+        rel = Relationship.__table__
+        rows += [
+            tuple(r)
+            for r in session.execute(
+                select(rel.c.from_id, rel.c.to_id, rel.c.kind, rel.c.id).where(
+                    rel.c.id.in_(rel_ids)
+                )
+            )
+        ]
+    involved = set(members) | {x for a, b, _k, _r in rows for x in (a, b)}
+    projects = _project_ids(session, involved)
+    for i in members:
+        if not projects[i]:
+            problems.append(f"{label(i)} isn't in any project")
+    seen = set()
+    for a, b, kind, rel_id in rows:
+        key = (a, b, kind, rel_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        if projects.get(a) and projects.get(b) and not projects[a] & projects[b]:
+            problems.append(
+                f"{label(a)} and {label(b)} are linked ({kind}) but share no project"
+            )
+    return problems
+
+
+def check_project_rules(session: Session, elements: Iterable[Element]) -> None:
+    """Raise ProjectRuleError if any of these (flushed) elements breaks a
+    project rule: a non-project, non-relationship element must be in a
+    project, and anything linked to it must share one of its projects."""
+    ids = list(dict.fromkeys(e.id for e in elements if e is not None))
+    if not ids:
+        return
+    problems = _rule_violations(session, ids)
+    if problems:
+        raise ProjectRuleError("; ".join(problems))
+
+
+def find_project_rule_violations(session: Session) -> list[str]:
+    """Every broken project rule in the database, as readable text (empty if
+    all is well). Useful after upgrading an old database."""
+    return _rule_violations(session, None)
+
+
+def request_graph(
+    session: Session,
+    uuid: UUID | str,
+    depth: int = 1,
+    max_nodes: int = 300,
+    project_uuid: UUID | str | None = None,
+) -> dict:
+    """The neighbourhood of an element, as nodes and edges.
+
+    Follows relationships and the direct links between elements (see
+    ``link_rows``) out to ``depth`` steps. Relationships are edges and
+    projects are containers, so neither is ever a node: the graph of a
+    relationship is centered on its ``from`` element, and the graph of a
+    project is all of its members and the links between them.
+
+    A graph stays inside one project (only its members are shown):
+    ``project_uuid``, which the center must belong to, or by default the
+    center's first project. The graph of a project is that project.
+
+    Returns ``{"center": uuid, "project": uuid or None, "nodes": [...],
+    "edges": [...], "truncated": bool}``. Each node has ``uuid``, ``type``,
+    ``name`` and ``depth`` (steps from the center; 0 for every member of a
+    project graph); each edge has ``source`` and ``target`` (UUIDs),
+    ``kind``, and ``uuid`` (the Relationship's, or None for a direct link).
+    Expansion stops once ``max_nodes`` is reached.
+    """
+    from hominy.project.models import Project, project_element
+    from hominy.relationship.models import Relationship
+
+    center = get_element(session, Element, uuid)
+    if isinstance(center, Relationship):
+        center = center.from_element
+    if isinstance(center, Project):
+        project = center
+    elif project_uuid is not None:
+        project = get_element(session, Project, project_uuid)
+        if project not in center.projects:
+            raise InvalidValueError(
+                f"{center.type} {center.name!r} isn't in project {project.name!r}"
+            )
+    else:
+        project = center.projects[0] if center.projects else None
+
+    allowed = None
+    if project is not None:
+        allowed = set(
+            session.scalars(
+                select(project_element.c.element_id).where(
+                    project_element.c.project_id == project.id
+                )
+            )
+        )
+
+    if isinstance(center, Project):
+        start = sorted(allowed)[:max_nodes]
+        depths = dict.fromkeys(start, 0)
+        truncated = len(allowed) > max_nodes
+        depth = 1  # just collect the links between members
+    else:
+        depths = {center.id: 0}
+        truncated = False
+    frontier = set(depths)
     edges: dict[tuple, tuple] = {}
-    frontier = {center.id}
-    truncated = False
     for step in range(1, max(depth, 0) + 1):
         if not frontier:
             break
-        found: list[tuple] = []
-        for row in session.execute(
-            select(rel.c.from_id, rel.c.to_id, rel.c.kind, rel.c.id).where(
-                rel.c.from_id.in_(frontier) | rel.c.to_id.in_(frontier)
-            )
-        ):
-            found.append(tuple(row))
-        for src, dst, kind in links:
-            stmt = select(src, dst).where(
-                src.is_not(None),
-                dst.is_not(None),
-                src.in_(frontier) | dst.in_(frontier),
-                src.not_in(relationship_ids),
-                dst.not_in(relationship_ids),
-            )
-            for a, b in session.execute(stmt):
-                found.append((a, b, kind, None))
         next_frontier = set()
-        for a, b, kind, rel_id in found:
+        for row in link_rows(session, frontier):
+            a, b = row[0], row[1]
+            if allowed is not None and not (a in allowed and b in allowed):
+                continue
             for node in (a, b):
                 if node not in depths:
-                    if len(depths) >= max_nodes:
-                        truncated = True
-                        break
+                    if len(depths) >= max_nodes or isinstance(center, Project):
+                        truncated = truncated or not isinstance(center, Project)
+                        continue
                     depths[node] = step
                     next_frontier.add(node)
             if a in depths and b in depths:
-                edges[(a, b, kind, rel_id)] = (a, b, kind, rel_id)
+                edges[row] = row
         frontier = next_frontier
-        if truncated:
-            break
 
     objs = {
         obj.id: obj
@@ -373,6 +562,7 @@ def request_graph(
     ]
     return {
         "center": center.uuid,
+        "project": project.uuid if project is not None else None,
         "nodes": nodes,
         "edges": [
             {

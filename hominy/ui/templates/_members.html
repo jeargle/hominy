@@ -9,8 +9,10 @@
     <li>
       <a href="{{ element_url(e) }}">{{ label_of(e) }}</a>
       <form class="inline" method="post" action="{{ base }}/members/{{ e.uuid }}/delete"
-            hx-post="{{ base }}/members/{{ e.uuid }}/delete" hx-target="#members" hx-swap="outerHTML">
-        <button class="link-button" aria-label="Remove {{ label_of(e) }}">remove</button>
+            hx-post="{{ base }}/members/{{ e.uuid }}/delete" hx-target="#members" hx-swap="outerHTML"
+            {% if e.only_here %}hx-confirm="{{ label_of(e) }} is only in this project, so removing it deletes it. Delete it?"
+            onsubmit="return confirm(this.getAttribute('hx-confirm'))"{% endif %}>
+        <button class="link-button" aria-label="{{ 'Delete' if e.only_here else 'Remove' }} {{ label_of(e) }}">{{ "delete" if e.only_here else "remove" }}</button>
       </form>
     </li>
     {% endfor %}
@@ -25,6 +27,6 @@
     </form>
   </details>
   {% if s.uitype.type == "project" %}
-  <p><a href="/graph/{{ s.record.uuid }}?depth=2">Project graph</a></p>
+  <p><a href="/graph/{{ s.record.uuid }}">Project graph</a></p>
   {% endif %}
 </section>

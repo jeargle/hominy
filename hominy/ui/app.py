@@ -136,8 +136,11 @@ def relationships_context(session: Session, uuid: UUID) -> dict:
                 "other_uuid": rel["to_uuid"] if outgoing else rel["from_uuid"],
             }
         )
+    element = api.request_element(session, uuid)
     return {
         "element_uuid": uuid,
+        # Only elements sharing a project can be linked.
+        "scope": ",".join(str(u) for u in element["project_uuids"]),
         "rows": rows,
         "names": names_for(session, [r["other_uuid"] for r in rows]),
         "kinds": forms.relationship_kinds(session),
@@ -151,6 +154,8 @@ def projects_context(session: Session, uuid: UUID) -> dict:
         "element_uuid": uuid,
         "projects": names_for(session, member_of),
         "member_of": member_of,
+        # Leaving its only project would leave it in none: delete it instead.
+        "can_leave": len(member_of) > 1,
         "all_projects": [
             p
             for p in project_api.request_projects(session, limit=1000)
@@ -163,6 +168,10 @@ def members_context(session: Session, uitype: UIType, uuid: UUID) -> dict:
     """Members of a project, or the elements a data file is linked to."""
     record = uitype.request_one(session, uuid)
     members = names_for(session, record["element_uuids"])
+    if uitype.type == "project":
+        for member in members.values():
+            # Only in this project: removing it means deleting it.
+            member["only_here"] = member["project_uuids"] == [uuid]
     groups: dict[str, list[dict]] = {}
     for uuid_ in record["element_uuids"]:
         if uuid_ in members:
@@ -229,11 +238,18 @@ def search(
 
 
 @router.get("/pick")
-def pick(request: Request, session: SessionDep, field: str, q: str = ""):
+def pick(
+    request: Request, session: SessionDep, field: str, q: str = "", projects: str = ""
+):
     """Search results as radio buttons named ``field``, for choosing any
-    element in a form."""
+    element in a form. ``projects`` (comma-separated UUIDs) limits them to
+    elements in those projects."""
+    scope = {_maybe_uuid(u) for u in projects.split(",") if u.strip()} - {None}
     results = [
-        e for e in search_results(session, q, limit=25) if e["type"] != "relationship"
+        e
+        for e in search_results(session, q, limit=200)
+        if e["type"] not in api.NOT_MEMBERS
+        and (not scope or scope & set(e["project_uuids"]))
     ]
     return render(request, "_pick_results.html", field=field, results=results[:25])
 
@@ -249,15 +265,35 @@ def graph_index(request: Request):
 
 
 @router.get("/graph/{uuid}")
-def graph(request: Request, session: SessionDep, uuid: UUID, depth: int = 1):
+def graph(
+    request: Request,
+    session: SessionDep,
+    uuid: UUID,
+    depth: int = 1,
+    project: UUID | None = None,
+):
+    """The graph around an element, inside one of its projects (``project``,
+    or its first), or the graph of a whole project."""
     try:
         element = api.request_element(session, uuid)
     except NotFoundError:
         return not_found(request, "That element")
+    if element["type"] == "relationship":
+        rel = relationship_api.request_relationship(session, uuid)
+        return RedirectResponse(f"/graph/{rel['from_uuid']}")
     depth = max(1, min(depth, 4))
-    graph_types = [t for t in TYPES if t.type != "relationship"]
+    if element["type"] == "project":
+        project_uuids = [element["uuid"]]
+    else:
+        project_uuids = element["project_uuids"]
+    if project not in project_uuids:
+        project = project_uuids[0] if project_uuids else None
+    projects = names_for(session, project_uuids)
+    graph_types = [t for t in TYPES if t.type not in ("relationship", "project")]
     meta = {
         "center": str(element["uuid"]),
+        "project": str(project) if project else None,
+        "projects": {str(u): label_of(p) for u, p in projects.items()},
         "depth": depth,
         "types": [t.type for t in graph_types],
         "labels": {t.type: t.label for t in graph_types},
@@ -268,6 +304,8 @@ def graph(request: Request, session: SessionDep, uuid: UUID, depth: int = 1):
         "graph.html",
         element=element,
         depth=depth,
+        project=project,
+        projects=[projects[u] for u in project_uuids if u in projects],
         graph_types=graph_types,
         graph_meta=meta,
     )
@@ -425,12 +463,17 @@ async def join_project(request: Request, session: SessionDep, uuid: UUID):
 def leave_project(
     request: Request, session: SessionDep, uuid: UUID, project_uuid: UUID
 ):
-    project_api.remove_from_project(session, project_uuid, uuid)
+    error = None
+    try:
+        project_api.remove_from_project(session, project_uuid, uuid)
+    except FORM_ERRORS as e:
+        error = forms.error_message(e)
     return section(
         request,
         "_projects.html",
         _element_page(session, uuid),
         projects_context(session, uuid),
+        error,
     )
 
 
@@ -475,12 +518,22 @@ def remove_member(
     if plural not in MEMBERSHIP:
         return not_found(request)
     _add, remove = MEMBERSHIP[plural]
-    remove(session, uuid, member_uuid)
+    error = None
+    try:
+        member = api.request_element(session, member_uuid)
+        if plural == "projects" and member["project_uuids"] == [uuid]:
+            # Its only project: removing it from the project deletes it.
+            BY_TYPE[member["type"]].delete(session, member_uuid)
+        else:
+            remove(session, uuid, member_uuid)
+    except FORM_ERRORS as e:
+        error = forms.error_message(e)
     return section(
         request,
         "_members.html",
         f"/{plural}/{uuid}",
         members_context(session, BY_PLURAL[plural], uuid),
+        error,
     )
 
 
@@ -540,14 +593,24 @@ def _maybe_uuid(value) -> UUID | None:
 
 
 def _form_context(
-    session: Session, uitype: UIType, values: dict, link: dict | None = None
+    session: Session,
+    uitype: UIType,
+    values: dict,
+    link: dict | None = None,
+    projects: list[dict] | None = None,
 ) -> dict:
-    fields = forms.form_fields(session, uitype)
+    """Context for a create/edit form. ``projects``: the projects the
+    element can go in (create) or is in (edit); references are limited to
+    elements in them."""
+    scope = [p["uuid"] for p in projects] if projects else None
+    fields = forms.form_fields(session, uitype, scope)
     context = {
         "uitype": uitype,
         "fields": fields,
         "values": values,
         "link": link,
+        "projects": projects or [],
+        "scope": ",".join(str(u) for u in scope or []),
         "kinds": forms.relationship_kinds(session),
         "names": {
             str(k): v
@@ -577,13 +640,42 @@ def _link_defaults(uitype: UIType, link: dict, values: dict, fields) -> dict:
     return {"kind": kind, "direction": direction}
 
 
+def _projects_of(session: Session, record: dict) -> list[dict] | None:
+    uuids = record.get("project_uuids") or []
+    found = names_for(session, uuids)
+    return [found[u] for u in uuids if u in found] or None
+
+
+def _project_choices(
+    session: Session, link: dict | None, project: UUID | None
+) -> list[dict] | None:
+    """The projects a new element can go in: the linked element's (so the
+    two share one), the one asked for, or None for "any"."""
+    if link is not None:
+        if link["type"] == "project":
+            return [link]
+        found = names_for(session, link["project_uuids"])
+        return [found[u] for u in link["project_uuids"] if u in found]
+    if project is not None:
+        found = names_for(session, [project])
+        if project in found and found[project]["type"] == "project":
+            return [found[project]]
+    return None
+
+
 @router.get("/{plural}/new")
 def new_form(
-    request: Request, session: SessionDep, plural: str, link: UUID | None = None
+    request: Request,
+    session: SessionDep,
+    plural: str,
+    link: UUID | None = None,
+    project: UUID | None = None,
 ):
-    """Create form. With ``link=<uuid>`` (the "add linked" dialog), the new
-    element is linked to that one: by a relationship, or by joining it if
-    it's a project."""
+    """Create form. Every element goes in a project: ``project=<uuid>``
+    picks it (without it, a page asks which, unless there's only one). With
+    ``link=<uuid>`` (the "add linked" dialog), the new element goes in the
+    linked element's project and is linked to it by a relationship (or is a
+    member of it, if it's a project)."""
     uitype = get_type(plural)
     if uitype is None:
         return not_found(request)
@@ -594,7 +686,17 @@ def new_form(
             link_element = api.request_element(session, link)
         except NotFoundError:
             return not_found(request, "That element")
-    context = _form_context(session, uitype, values, link_element)
+    projects = _project_choices(session, link_element, project)
+    if uitype.type not in api.NOT_MEMBERS:
+        if projects is None:
+            every = project_api.request_projects(session, limit=1000)
+            if len(every) != 1:
+                return render(
+                    request, "choose_project.html", uitype=uitype, projects=every
+                )
+            projects = every
+        values["project_uuids"] = str(projects[0]["uuid"])
+    context = _form_context(session, uitype, values, link_element, projects)
     if link_element:
         context["link_values"] = _link_defaults(
             uitype, link_element, values, context["fields"]
@@ -616,16 +718,21 @@ async def create(request: Request, session: SessionDep, plural: str):
             link_element = api.request_element(session, link_uuid)
     except FORM_ERRORS:
         link_element = None
-    context = _form_context(session, uitype, dict(form), link_element)
+    project = _maybe_uuid(form.get("project_uuids"))
+    projects = _project_choices(session, link_element, project)
+    if project is None and projects and len(projects) == 1:
+        project = projects[0]["uuid"]  # the linked project
+    context = _form_context(session, uitype, dict(form), link_element, projects)
     values = forms.parse_form(context["fields"], form, creating=True)
+    if uitype.type not in api.NOT_MEMBERS:
+        values["project_uuids"] = [project] if project else []
     try:
         record = uitype.create(session, **values)
         if link_element:
-            if link_element["type"] == "project":
-                project_api.add_to_project(
-                    session, link_element["uuid"], record["uuid"]
-                )
-            elif kind := str(form.get("link_kind", "")).strip():
+            # (Linked to a project: it's already in it.)
+            if link_element["type"] != "project" and (
+                kind := str(form.get("link_kind", "")).strip()
+            ):
                 outgoing = form.get("link_direction", "from") == "from"
                 ends = (link_element["uuid"], record["uuid"])
                 from_uuid, to_uuid = ends if outgoing else ends[::-1]
@@ -710,7 +817,9 @@ def edit_form(request: Request, session: SessionDep, plural: str, uuid: UUID):
     if uitype.type == "account" and record["identifier_uuid"]:
         identifier = api.request_element(session, record["identifier_uuid"])
         values["username"] = identifier["name"] or ""
-    context = _form_context(session, uitype, values)
+    context = _form_context(
+        session, uitype, values, projects=_projects_of(session, record)
+    )
     return render(request, "form.html", record=record, **context)
 
 
@@ -724,7 +833,9 @@ async def edit(request: Request, session: SessionDep, plural: str, uuid: UUID):
     except NotFoundError:
         return not_found(request, f"That {uitype.label.lower()}")
     form = await request.form()
-    context = _form_context(session, uitype, dict(form))
+    context = _form_context(
+        session, uitype, dict(form), projects=_projects_of(session, record)
+    )
     values = forms.parse_form(context["fields"], form, creating=False)
     try:
         record = uitype.update(session, uuid, **values)
@@ -744,4 +855,9 @@ def delete(request: Request, session: SessionDep, plural: str, uuid: UUID):
         uitype.delete(session, uuid)
     except NotFoundError:
         return not_found(request, f"That {uitype.label.lower()}")
+    except FORM_ERRORS as e:  # e.g. a project that still has members
+        session.rollback()
+        record = uitype.request_one(session, uuid)
+        context = _detail_context(session, uitype, record)
+        return render(request, "detail.html", error=forms.error_message(e), **context)
     return redirect(request, f"/{plural}")

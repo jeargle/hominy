@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from hominy.datafile.models import DataFile
 from hominy.identifier.models import Identifier
+from hominy.main.api import check_project_rules
 from hominy.organization.models import Organization
 from hominy.person.models import Person
 from hominy.place.models import Place
@@ -81,7 +82,25 @@ def seed(session: Session) -> None:
     )
 
     case = Project(
-        name="sample case", elements=[dummy, dummy_reddit, dummy_irc, dummy_email]
+        name="sample case",
+        description="Sample records from hominy-seed.",
+        elements=[
+            reddit_address,
+            reddit_main,
+            reddit_user,
+            reddit,
+            reddit_platform,
+            freenode_main,
+            freenode,
+            freenode_platform,
+            notes_file,
+            john,
+            dummy,
+            dummy_name,
+            dummy_reddit,
+            dummy_irc,
+            dummy_email,
+        ],
     )
 
     session.add_all(
@@ -98,6 +117,8 @@ def seed(session: Session) -> None:
             case,
         ]
     )
+    session.flush()
+    check_project_rules(session, case.elements)
     session.commit()
 
 

@@ -1,6 +1,7 @@
 import sqlite3
 import uuid
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import select
@@ -105,3 +106,62 @@ def test_phase1_data_is_carried_over(tmp_path):
     types = {t for (t,) in db.execute("SELECT DISTINCT type FROM element")}
     assert types == {"person", "place", "organization", "webpage", "account"}
     db.close()
+
+
+def test_orphans_go_to_miscellaneous(tmp_path, caplog):
+    """Elements in no project join "Miscellaneous"; bad links are reported."""
+    db_path = tmp_path / "m.db"
+    config = _config(db_path)
+    command.upgrade(config, "b998a0e3e73b")
+
+    db = sqlite3.connect(db_path)
+    for id_, type_, name in [
+        (1, "person", "jd"),
+        (2, "person", "mom"),
+        (3, "project", "case"),
+        (4, "relationship", None),
+        (5, "identifier", "a@b.c"),
+        (6, "identifier", "x@y.z"),
+    ]:
+        _insert_element(db, id_, type_, name)
+        if type_ in ("person", "project"):
+            db.execute(f"INSERT INTO {type_} (id) VALUES (?)", (id_,))
+    db.execute(
+        "INSERT INTO relationship (id, from_id, to_id, kind)"
+        " VALUES (4, 1, 2, 'parent_of')"
+    )
+    db.executemany(
+        "INSERT INTO identifier (id, kind, value) VALUES (?, 'email', ?)",
+        [(5, "a@b.c"), (6, "x@y.z")],
+    )
+    db.execute("INSERT INTO project_element VALUES (3, 1)")
+    db.commit()
+    db.close()
+
+    with caplog.at_level("WARNING"):
+        command.upgrade(config, "head")
+    assert "person 'jd' and person 'mom' are linked (parent_of)" in caplog.text
+
+    db = sqlite3.connect(db_path)
+    [(misc,)] = db.execute(
+        "SELECT id FROM element WHERE type = 'project' AND name = 'Miscellaneous'"
+    ).fetchall()
+    members = db.execute(
+        "SELECT element_id FROM project_element WHERE project_id = ?", (misc,)
+    ).fetchall()
+    assert sorted(members) == [(2,), (5,), (6,)]
+    # The same identifier can now be in two projects.
+    _insert_element(db, 100, "identifier", "a@b.c")
+    db.execute(
+        "INSERT INTO identifier (id, kind, value) VALUES (100, 'email', 'a@b.c')"
+    )
+    db.commit()
+    db.close()
+
+    with pytest.raises(RuntimeError, match="share a kind and value"):
+        command.downgrade(config, "b998a0e3e73b")
+    db = sqlite3.connect(db_path)
+    db.execute("DELETE FROM identifier WHERE id = 100")
+    db.commit()
+    db.close()
+    command.downgrade(config, "b998a0e3e73b")

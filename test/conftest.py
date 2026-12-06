@@ -34,3 +34,11 @@ def client(engine):
     with TestClient(app) as client:
         yield client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def project(session):
+    """The UUID of a project for test elements to go in."""
+    from hominy.project.api import create_project
+
+    return create_project(session, name="test project")["uuid"]

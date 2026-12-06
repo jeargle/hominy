@@ -37,7 +37,7 @@
         <datalist id="rel-kinds">{% for k in s.kinds %}<option value="{{ k }}">{% endfor %}</datalist>
       </div>
       <span class="label">Other element</span>
-      {% with field="other_uuid", current=none, label="the other element" %}{% include "_picker.html" %}{% endwith %}
+      {% with field="other_uuid", current=none, label="the other element", scope=s.scope %}{% include "_picker.html" %}{% endwith %}
       <div class="row">
         <label>Start <input type="date" name="start_date"></label>
         <label>End <input type="date" name="end_date"></label>

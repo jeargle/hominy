@@ -30,6 +30,11 @@ class ElementIn(BaseModel):
     name: str | None = None
     url: str | None = None
     description: str | None = None
+    project_uuids: list[UUID] | None = Field(
+        None,
+        description="Projects this element belongs to (at least one when "
+        "creating). Not used for projects and relationships.",
+    )
 
 
 class ElementRead(BaseModel):
@@ -110,6 +115,7 @@ class GraphEdge(BaseModel):
 
 class GraphRead(BaseModel):
     center: UUID
+    project: UUID | None = Field(None, description="The project the graph is in")
     nodes: list[GraphNode]
     edges: list[GraphEdge]
     truncated: bool

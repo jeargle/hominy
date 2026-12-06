@@ -2,16 +2,33 @@
 {% block title %}Graph: {{ label_of(element) }}{% endblock %}
 {% block head %}<script src="/static/vendor/d3-7.9.2.min.js"></script>{% endblock %}
 {% block content %}
+{% set project_graph = element.type == "project" %}
 <div class="section-head">
   <h1>Graph: <a id="graph-title" href="{{ element_url(element) }}">{{ label_of(element) }}</a></h1>
   <form class="filters" id="graph-controls" onsubmit="return false">
-    <label>Depth
+    {% if projects|length > 1 and not project_graph %}
+    <label>Project
+      <select name="project" id="graph-project">
+        {% for p in projects %}<option value="{{ p.uuid }}"{% if p.uuid == project %} selected{% endif %}>{{ label_of(p) }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label{% if project_graph %} hidden{% endif %}>Depth
       <select name="depth" id="graph-depth">
         {% for d in range(1, 5) %}<option{% if d == depth %} selected{% endif %}>{{ d }}</option>{% endfor %}
       </select>
     </label>
   </form>
 </div>
+{% if project %}{% set p = projects|selectattr("uuid", "equalto", project)|first %}
+<p class="muted" id="graph-scope">
+  {% if project_graph %}Every member of this project and the links between them.
+  {% else %}In project <a href="{{ element_url(p) }}">{{ label_of(p) }}</a>
+  (<a href="/graph/{{ project }}">whole project graph</a>){% if projects|length > 1 %}; this element is in {{ projects|length }} projects{% endif %}.{% endif %}
+</p>
+{% else %}
+<p class="error" role="alert">This element isn't in any project, so it has no graph. Add it to a project on its <a href="{{ element_url(element) }}">details page</a>.</p>
+{% endif %}
 <fieldset class="type-toggles" id="type-toggles">
   <legend>Show</legend>
   {% for t in graph_types %}

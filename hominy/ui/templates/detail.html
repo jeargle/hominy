@@ -14,12 +14,13 @@
     <a class="button" href="{{ element_url(record) }}/edit">Edit</a>
     {% if uitype.type != "relationship" %}<a class="button" href="/graph/{{ uuid }}">Graph</a>{% endif %}
     <form method="post" action="{{ element_url(record) }}/delete" class="inline"
-          onsubmit="return confirm('Delete this {{ uitype.label.lower() }}? Its notes, sources and relationships go too.')">
+          onsubmit="return confirm('Delete this {{ uitype.label.lower() }}? {{ 'Only an empty project can be deleted.' if uitype.type == 'project' else 'Its notes, sources and relationships go too.' }}')">
       <button class="danger">Delete</button>
     </form>
   </div>
 </div>
 
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <div class="add-linked">
   <span class="muted">Add linked:</span>
   {% for t in TYPES if t.type in ("person", "organization", "place", "identifier", "account", "webpage", "datafile") %}

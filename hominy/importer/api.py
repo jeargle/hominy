@@ -62,7 +62,7 @@ class _Import:
     tool: str
     retrieved_at: datetime
     confidence: float | None
-    project: Project | None
+    project: Project
     person: Person | None
     accounts_created: int = 0
     platforms_created: int = 0
@@ -71,10 +71,12 @@ class _Import:
 
     def add(self, found: Found) -> None:
         session = self.session
-        platform = find_or_create_platform(session, found.site, url=found.url_main)
+        platform = find_or_create_platform(
+            session, found.site, self.project, url=found.url_main
+        )
         new_platform = platform.id is None
         identifier: Identifier = find_or_create_identifier(
-            session, "username", found.username
+            session, "username", found.username, [self.project]
         )
         session.flush()
         self.platforms_created += new_platform
@@ -91,6 +93,7 @@ class _Import:
                 platform=platform,
                 identifier=identifier,
                 url=found.url_user,
+                projects=[self.project],
             )
             session.add(account)
             self.accounts_created += 1
@@ -113,9 +116,9 @@ class _Import:
         self.touched += [platform, identifier, account]
 
     def finish(self) -> dict:
-        if self.project is not None:
-            add_members(self.project, dict.fromkeys(self.touched))
-        self.session.commit()
+        touched = list(dict.fromkeys(self.touched))
+        add_members(self.project, touched)
+        base.save(self.session, None, *touched)
         accounts = list(dict.fromkeys(self.accounts))
         identifiers = dict.fromkeys(a.identifier for a in accounts)
         return {
@@ -140,9 +143,10 @@ def _start(
         raise base.InvalidValueError("confidence must be between 0 and 1")
     if retrieved_at is not None and retrieved_at.tzinfo is None:
         raise base.InvalidValueError("retrieved_at must be timezone-aware")
-    project = person = None
-    if project_uuid is not None:
-        project = base.get_element(session, Project, project_uuid)
+    if project_uuid is None:
+        raise base.MissingFieldError("an import needs a project (project_uuid)")
+    project = base.get_element(session, Project, project_uuid)
+    person = None
     if person_uuid is not None:
         person = base.get_element(session, Person, person_uuid)
     return _Import(
@@ -219,8 +223,9 @@ def import_maigret(
 ) -> dict:
     """Import the claimed accounts in a Maigret JSON report.
 
-    ``project_uuid`` adds the accounts, platforms and identifiers to a
-    Project; ``person_uuid`` sets the owner of accounts that have none.
+    Everything goes into the Project ``project_uuid`` (required): platforms
+    and identifiers are matched within that project. ``person_uuid`` (in the
+    same project) sets the owner of accounts that have none.
     ``retrieved_at`` defaults to now. Extra profile data Maigret extracted
     (full name, user id...) goes into the Source description.
     """
@@ -327,8 +332,8 @@ DATASET_TYPES = (
 )
 #: Fields that name another element of the data set by its key.
 DATASET_REFS = ("webpage", "user_webpage", "organization", "platform", "person")
-#: Types matched to an existing record with the same name instead of being
-#: created again (identifiers are matched by kind and value).
+#: Types matched to a record with the same name in the same data set instead
+#: of being created again (identifiers are matched by kind and value).
 DATASET_SHARED = ("place", "organization", "platform")
 
 
@@ -355,6 +360,20 @@ def _dataset_creators() -> dict:
         "account": (create_account, None),
         "datafile": (create_datafile, None),
     }
+
+
+def _delete_project_contents(session: Session, project_uuid: UUID) -> None:
+    """Delete a project and everything in it (used to undo a failed load)."""
+    from hominy.project.models import Project
+
+    session.rollback()
+    project = base.get_element(session, Project, project_uuid)
+    for element in list(project.elements):
+        session.delete(element)
+    session.flush()
+    session.delete(project)
+    session.commit()
+    session.expire_all()
 
 
 def _with_time(source: dict) -> dict:
@@ -389,17 +408,16 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
 
     Element keys are only used inside the file. Each element takes the fields
     of its type's ``*In`` schema, with references (``person``, ``platform``,
-    ``organization``, ``webpage``, ``user_webpage``) given as keys. Places,
-    organizations and platforms with the same name as an existing one, and
-    identifiers that already exist, are reused rather than duplicated.
-    Every element (not the relationships) joins the project. A project with
-    the same name raises ``DuplicateError``: the data set is already loaded.
+    ``organization``, ``webpage``, ``user_webpage``) given as keys. Every
+    element goes into the new project; data sets never share records.
+    A project with the same name raises ``DuplicateError``: the data set is
+    already loaded. If anything fails, nothing is left behind.
 
     Returns ``{"project_uuid": ..., "elements": {key: uuid},
     "relationships": count}``.
     """
     from hominy.identifier.api import create_identifier, lookup_identifier
-    from hominy.project.api import add_to_project, create_project, request_projects
+    from hominy.project.api import create_project, request_projects
     from hominy.relationship.api import create_relationship
 
     if isinstance(data, str | bytes):
@@ -414,6 +432,7 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
     unknown = {v.get("type") for v in elements.values()} - set(DATASET_TYPES)
     if unknown:
         raise base.InvalidValueError(f"unknown element types: {sorted(unknown)}")
+    project = create_project(session, **project_values)
     uuids: dict[str, UUID] = {}
 
     def ref(key: str, field_name: str) -> UUID:
@@ -427,53 +446,67 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
         for source in values.get("sources", []):
             base.create_source(session, uuid, **_with_time(source))
 
-    for type_ in DATASET_TYPES:
-        for key, spec in elements.items():
-            if spec["type"] != type_:
-                continue
-            values = {
-                k: v for k, v in spec.items() if k not in ("type", "notes", "sources")
-            }
-            for field_name in DATASET_REFS:
-                if field_name in values:
-                    values[f"{field_name}_uuid"] = ref(values.pop(field_name), key)
-            if type_ == "identifier":
-                existing = lookup_identifier(session, values["kind"], values["value"])
-                uuid = (
-                    existing.uuid
-                    if existing is not None
-                    else create_identifier(session, **values)["uuid"]
-                )
-            else:
-                create, request_many = creators[type_]
-                match = None
-                if type_ in DATASET_SHARED and request_many is not None:
-                    match = next(
-                        (
-                            r
-                            for r in request_many(session, q=values["name"], limit=100)
-                            if r["name"].lower() == values["name"].lower()
-                        ),
-                        None,
+    try:
+        for type_ in DATASET_TYPES:
+            for key, spec in elements.items():
+                if spec["type"] != type_:
+                    continue
+                values = {
+                    k: v
+                    for k, v in spec.items()
+                    if k not in ("type", "notes", "sources")
+                }
+                values["project_uuids"] = [project["uuid"]]
+                for field_name in DATASET_REFS:
+                    if field_name in values:
+                        values[f"{field_name}_uuid"] = ref(values.pop(field_name), key)
+                if type_ == "identifier":
+                    existing = lookup_identifier(
+                        session, values["kind"], values["value"], project["uuid"]
                     )
-                uuid = match["uuid"] if match else create(session, **values)["uuid"]
-            uuids[key] = uuid
-            annotate(uuid, spec)
+                    uuid = (
+                        existing.uuid
+                        if existing is not None
+                        else create_identifier(session, **values)["uuid"]
+                    )
+                else:
+                    create, _request_many = creators[type_]
+                    match = None
+                    if type_ in DATASET_SHARED:
+                        match = next(
+                            (
+                                r
+                                for r in base.request_elements(
+                                    session,
+                                    q=values["name"],
+                                    type=type_,
+                                    project_uuid=project["uuid"],
+                                )
+                                if r["name"].lower() == values["name"].lower()
+                            ),
+                            None,
+                        )
+                    uuid = match["uuid"] if match else create(session, **values)["uuid"]
+                uuids[key] = uuid
+                annotate(uuid, spec)
 
-    count = 0
-    for spec in data.get("relationships", []):
-        values = {
-            k: v for k, v in spec.items() if k not in ("from", "to", "notes", "sources")
-        }
-        rel = create_relationship(
-            session,
-            from_uuid=ref(spec["from"], "relationship from"),
-            to_uuid=ref(spec["to"], "relationship to"),
-            **values,
-        )
-        annotate(rel["uuid"], spec)
-        count += 1
-
-    project = create_project(session, **project_values)
-    add_to_project(session, project["uuid"], *dict.fromkeys(uuids.values()))
+        count = 0
+        for spec in data.get("relationships", []):
+            values = {
+                k: v
+                for k, v in spec.items()
+                if k not in ("from", "to", "notes", "sources")
+            }
+            rel = create_relationship(
+                session,
+                from_uuid=ref(spec["from"], "relationship from"),
+                to_uuid=ref(spec["to"], "relationship to"),
+                **values,
+            )
+            annotate(rel["uuid"], spec)
+            count += 1
+    except Exception:
+        # Don't leave half a data set behind.
+        _delete_project_contents(session, project["uuid"])
+        raise
     return {"project_uuid": project["uuid"], "elements": uuids, "relationships": count}

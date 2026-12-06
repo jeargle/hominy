@@ -1,5 +1,7 @@
 // Graph view: the neighbourhood of one element, drawn with d3-force.
-// Data comes from GET /api/elements/<uuid>/graph?depth=N.
+// Data comes from GET /api/elements/<uuid>/graph?depth=N&project=P: a graph
+// always stays inside one project. Centered on a project, it shows all of
+// the project's members (the project itself isn't a node).
 // Click a node to see its details, double-click it to center on it, drag to
 // move it; click a relationship edge to open it.
 (function () {
@@ -11,12 +13,15 @@
   const tableEl = document.getElementById("graph-table");
   const titleEl = document.getElementById("graph-title");
   const depthEl = document.getElementById("graph-depth");
+  const projectEl = document.getElementById("graph-project");
   const toggles = document.querySelectorAll("#type-toggles input[type=checkbox]");
 
   const HIDDEN_KEY = "hominy.graph.hidden";
   let hidden = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]"));
   let center = cfg.center;
   let depth = cfg.depth;
+  let project = cfg.project; // uuid of the project the graph is in
+  const isProjectGraph = () => center === project;
   let data = null;
   let simulation = null;
   let selected = null; // uuid of the node shown in the side panel
@@ -35,13 +40,35 @@
     depth = +depthEl.value;
     load(center, true);
   });
+  const showControls = () => {
+    // Depth means nothing for a project graph (it's every member).
+    depthEl.closest("label").hidden = isProjectGraph();
+    if (projectEl) projectEl.closest("label").hidden = isProjectGraph();
+  };
+  if (projectEl) {
+    projectEl.addEventListener("change", () => {
+      project = projectEl.value;
+      load(center, true);
+    });
+  }
+  const scopeEl = document.getElementById("graph-scope");
+  function showScope() {
+    if (!scopeEl || !project) return;
+    const name = esc(cfg.projects[project] || "this project");
+    scopeEl.innerHTML = isProjectGraph()
+      ? "Every member of this project and the links between them."
+      : `In project <a href="/projects/${project}">${name}</a> (<a href="/graph/${project}">whole project graph</a>).`;
+  }
   window.addEventListener("popstate", (e) => {
     if (e.state && e.state.center) {
       depth = e.state.depth;
       depthEl.value = depth;
+      project = e.state.project;
+      if (projectEl && project) projectEl.value = project;
       load(e.state.center, false);
     }
   });
+  const pageUrl = () => `/graph/${center}?depth=${depth}` + (project ? `&project=${project}` : "");
 
   const urlFor = (node) =>
     cfg.plurals[node.type] ? `/${cfg.plurals[node.type]}/${node.uuid}` : `/elements/${node.uuid}`;
@@ -51,21 +78,26 @@
 
   async function load(uuid, push) {
     statusEl.textContent = "Loading...";
-    const response = await fetch(`/api/elements/${uuid}/graph?depth=${depth}`);
+    const scope = project && uuid !== project ? `&project=${project}` : "";
+    const response = await fetch(`/api/elements/${uuid}/graph?depth=${depth}${scope}`);
     if (!response.ok) {
       statusEl.textContent = `Couldn't load the graph (${response.status}).`;
       return;
     }
     data = await response.json();
     center = data.center;
+    project = data.project;
     const c = data.nodes.find((n) => n.uuid === center);
-    if (c) {
-      titleEl.textContent = nameOf(c);
-      titleEl.href = urlFor(c);
-      document.title = `Graph: ${nameOf(c)} · hominy`;
-    }
+    const title = c
+      ? { name: nameOf(c), href: urlFor(c) }
+      : { name: cfg.projects[center] || "Project", href: `/projects/${center}` };
+    titleEl.textContent = title.name;
+    titleEl.href = title.href;
+    document.title = `Graph: ${title.name} · hominy`;
+    showControls();
+    showScope();
     selected = center;
-    if (push) history.pushState({ center, depth }, "", `/graph/${center}?depth=${depth}`);
+    if (push) history.pushState({ center, depth, project }, "", pageUrl());
     draw();
   }
 
@@ -124,6 +156,7 @@
     const edges = data.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
     // Drop nodes left with no visible connection (they were reached through
     // a hidden type).
+    if (isProjectGraph()) return { nodes: nodes.map((n) => ({ ...n })), edges: edges.map((e) => ({ ...e })) };
     const linked = new Set([center]);
     edges.forEach((e) => {
       linked.add(e.source);
@@ -278,6 +311,6 @@
       "</tbody></table>";
   }
 
-  history.replaceState({ center, depth }, "", `/graph/${center}?depth=${depth}`);
+  history.replaceState({ center, depth, project }, "", pageUrl());
   load(center, false);
 })();

@@ -3,7 +3,18 @@ import uuid
 import pytest
 
 
+def default_project(client):
+    """A project for elements created in a test (every element needs one)."""
+    if not hasattr(client, "hominy_project"):
+        response = client.post("/api/projects", json={"name": "test project"})
+        assert response.status_code == 201, response.text
+        client.hominy_project = response.json()["uuid"]
+    return client.hominy_project
+
+
 def create(client, path, /, **body):
+    if path not in ("projects", "relationships") and "project_uuids" not in body:
+        body["project_uuids"] = [default_project(client)]
     response = client.post(f"/api/{path}", json=body)
     assert response.status_code == 201, response.text
     return response.json()
@@ -186,10 +197,50 @@ def test_relationships(client):
 
 def test_duplicate_identifier_conflict(client):
     create(client, "identifiers", kind="email", value="a@b.c")
-    response = client.post("/api/identifiers", json={"kind": "email", "value": "A@B.C"})
+    same = {"kind": "email", "value": "A@B.C"}
+    response = client.post(
+        "/api/identifiers", json={**same, "project_uuids": [default_project(client)]}
+    )
     assert response.status_code == 409
     listed = client.get("/api/identifiers?kind=email&q=b.c").json()
     assert [i["value"] for i in listed] == ["a@b.c"]
+    # Another project keeps its own copy.
+    other = create(client, "projects", name="other")
+    copy = create(client, "identifiers", **same, project_uuids=[other["uuid"]])
+    assert copy["value"] == "a@b.c"
+
+
+def test_project_rules(client):
+    jd = create(client, "people", name="jd")
+    case = default_project(client)
+    missing = client.post("/api/people", json={"name": "nobody"})
+    assert missing.status_code == 422
+    assert "isn't in any project" in missing.json()["detail"]
+
+    other = create(client, "projects", name="other")
+    outsider = create(client, "people", name="out", project_uuids=[other["uuid"]])
+    link = client.post(
+        "/api/relationships",
+        json={"from_uuid": jd["uuid"], "to_uuid": outsider["uuid"], "kind": "knows"},
+    )
+    assert link.status_code == 422
+    assert "share no project" in link.json()["detail"]
+    account = client.post(
+        "/api/accounts",
+        json={"name": "x", "person_uuid": outsider["uuid"], "project_uuids": [case]},
+    )
+    assert account.status_code == 422
+
+    # Can't leave an element in no project, or delete a non-empty project.
+    assert (
+        client.delete(f"/api/projects/{case}/elements/{jd['uuid']}").status_code == 422
+    )
+    assert client.delete(f"/api/projects/{case}").status_code == 422
+    # Projects and relationships aren't members.
+    assert (
+        client.put(f"/api/projects/{case}/elements/{other['uuid']}").status_code == 422
+    )
+    assert client.get(f"/api/people/{jd['uuid']}").json()["project_uuids"] == [case]
 
 
 def test_sources(client):
@@ -225,6 +276,6 @@ def test_projects_and_search(client):
 
     found = client.get(f"/api/elements?project={case['uuid']}").json()
     assert [e["uuid"] for e in found] == [jd["uuid"]]
-    assert found[0]["project_uuids"] == [case["uuid"]]
+    assert found[0]["project_uuids"] == [default_project(client), case["uuid"]]
     assert len(client.get("/api/elements?type=organization").json()) == 1
-    assert len(client.get("/api/elements").json()) == 3
+    assert len(client.get("/api/elements").json()) == 4  # with the 2 projects

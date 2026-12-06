@@ -88,19 +88,23 @@ def delete_platform(session: Session, uuid: UUID | str) -> None:
     base.delete(session, PLATFORM, uuid)
 
 
-def find_or_create_platform(session: Session, name: str, **values) -> Platform:
-    """Platform with this name (case-insensitive), created if missing.
+def find_or_create_platform(session: Session, name: str, project, **values) -> Platform:
+    """Platform with this name (case-insensitive) in ``project`` (an ORM
+    Project), created there if missing.
 
     Returns the ORM object and doesn't commit; used by importers. ``values``
     only fill in fields that are still empty.
     """
+    from hominy.project.models import project_element as pe
+
+    members = select(pe.c.element_id).where(pe.c.project_id == project.id)
     platform = session.scalar(
         select(Platform)
-        .where(func.lower(Platform.name) == name.lower())
+        .where(func.lower(Platform.name) == name.lower(), Platform.id.in_(members))
         .order_by(Platform.id)
     )
     if platform is None:
-        platform = Platform(name=name)
+        platform = Platform(name=name, projects=[project])
         session.add(platform)
     for key, value in values.items():
         if value and not getattr(platform, key):
@@ -125,12 +129,25 @@ ACCOUNT = base.Resource(
 )
 
 
-def _account_values(session: Session, values: dict) -> dict:
-    """Turn the ``username`` shortcut into ``identifier_uuid``."""
+def _account_values(
+    session: Session, values: dict, account: Account | None = None
+) -> dict:
+    """Turn the ``username`` shortcut into ``identifier_uuid``, using the
+    username identifier in the account's project (created if missing)."""
+    from hominy.project.models import Project
+
     values = dict(values)
     username = values.pop("username", None)
     if username:
-        identifier = find_or_create_identifier(session, "username", username)
+        if values.get("project_uuids"):
+            projects = [
+                base.get_element(session, Project, u) for u in values["project_uuids"]
+            ]
+        else:
+            projects = list(account.projects) if account is not None else []
+        if not projects:
+            raise base.ProjectRuleError("Account needs at least one project")
+        identifier = find_or_create_identifier(session, "username", username, projects)
         values["identifier_uuid"] = identifier.uuid
         values.setdefault("name", identifier.value)
     return values
@@ -170,7 +187,10 @@ def request_accounts(
 
 def update_account(session: Session, uuid: UUID | str, **values) -> dict:
     """Update only the given fields of an Account."""
-    return base.update(session, ACCOUNT, uuid, _account_values(session, values))
+    account = base.get_element(session, Account, uuid)
+    return base.update(
+        session, ACCOUNT, uuid, _account_values(session, values, account)
+    )
 
 
 def delete_account(session: Session, uuid: UUID | str) -> None:

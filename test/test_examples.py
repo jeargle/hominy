@@ -11,6 +11,8 @@ from hominy.main.api import (
     DuplicateError,
     InvalidReferenceError,
     InvalidValueError,
+    find_project_rule_violations,
+    request_element,
     request_graph,
     request_notes,
     request_sources,
@@ -36,17 +38,23 @@ def test_example_loads(session, name):
     assert result["relationships"] == len(data["relationships"])
     project = request_project(session, result["project_uuid"])
     assert project["name"] == data["project"]["name"]
-    assert set(project["element_uuids"]) == set(result["elements"].values())
-    # Every element is reachable from the project in the graph.
+    # Identifiers made from account usernames join the project too.
+    members = set(project["element_uuids"])
+    assert set(result["elements"].values()) <= members
+    extra = [request_element(session, u)["type"] for u in members]
+    assert set(extra) - {"identifier"} <= {e["type"] for e in data["elements"].values()}
+    # The project's graph shows every member, and the project isn't a node.
     graph = request_graph(session, result["project_uuid"], max_nodes=1000)
-    assert len(graph["nodes"]) == len(project["element_uuids"]) + 1
+    assert {n["uuid"] for n in graph["nodes"]} == set(project["element_uuids"])
+    assert find_project_rule_violations(session) == []
 
 
 def test_all_examples_load_together(session):
     for path in EXAMPLES.values():
         import_dataset(session, path.read_text())
-    # Shared places are reused, not duplicated.
-    assert len(request_places(session, q="Chicago, IL")) == 1
+    # Each project has its own copy of a shared place.
+    assert len(request_places(session, q="Chicago, IL")) == 2
+    assert find_project_rule_violations(session) == []
 
 
 def test_family_details(session):

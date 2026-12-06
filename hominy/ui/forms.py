@@ -33,7 +33,8 @@ COMMON_KINDS = (
 
 #: Most fields are free text; these get other widgets.
 TEXTAREAS = {"description"}
-SKIP = {"element_uuids", "identifier_uuid"}  # managed on the detail page
+#: Managed on the detail page (projects: chosen separately on create).
+SKIP = {"element_uuids", "identifier_uuid", "project_uuids"}
 
 
 @dataclass
@@ -67,8 +68,13 @@ def relationship_kinds(session: Session) -> list[str]:
     return sorted(set(COMMON_KINDS) | set(request_relationship_kinds(session)))
 
 
-def form_fields(session: Session, uitype: UIType) -> list[FormField]:
-    """Fields for this type's create/edit form, in display order."""
+def form_fields(
+    session: Session, uitype: UIType, projects: list[UUID] | None = None
+) -> list[FormField]:
+    """Fields for this type's create/edit form, in display order. With
+    ``projects``, reference choices are limited to elements in those
+    projects (linked elements must share a project)."""
+    scope = set(projects) if projects is not None else None
     resource = uitype.resource
     fields = []
     for name, info in resource.schema_in.model_fields.items():
@@ -92,6 +98,7 @@ def form_fields(session: Session, uitype: UIType) -> list[FormField]:
                 f.options = [
                     (str(r["uuid"]), r["name"] or str(r["uuid"])[:8])
                     for r in target.request_many(session, limit=1000)
+                    if scope is None or scope & set(r.get("project_uuids", []))
                 ]
         elif name in TEXTAREAS:
             f.widget = "textarea"

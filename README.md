@@ -58,6 +58,13 @@ The web interface is server-rendered (Jinja templates) with
 nothing is fetched from a CDN.
 
 - **Home**: counts of each type, search, projects, quick-add links.
+- **Projects**: everything (other than projects and relationships) lives in
+  at least one project, and only things in the same project can be linked
+  (see [Projects](#projects)). New records are created in a project: the
+  form asks which one if there are several, and the *Add linked* dialog uses
+  the project of the record you're viewing. An element can't leave its only
+  project (delete it instead), removing a member that's only in that project
+  deletes it, and a project can only be deleted once it's empty.
 - **Library pages** (`/people`, `/organizations`, `/places`, `/accounts`,
   `/identifiers`, `/platforms`, `/webpages`, `/relationships`, `/projects`,
   `/datafiles`): a table with a live filter, 50 rows per page.
@@ -68,10 +75,13 @@ nothing is fetched from a CDN.
   page, by adding it to the project.
 - **Create and edit forms** for every type, also usable without JavaScript.
 - **Search** (`/search`) across names and identifier values.
-- **Graph** (`/graph/<uuid>`): the connections around an element. Click a
+- **Graph** (`/graph/<uuid>`): the connections around an element, inside
+  one of its projects (a selector appears if it's in several). The graph of
+  a project shows all of its members; projects are never nodes. Click a
   node to see its details, double-click it to center on it, choose how many
   steps out to show, and turn element types on or off. Dragging a node
-  moves it without changing the center. Its data comes from `GET /api/elements/<uuid>/graph`.
+  moves it without changing the center. Its data comes from
+  `GET /api/elements/<uuid>/graph?project=<uuid>`.
 
 The pages call the same CRUD functions as the JSON API and scripts.
 
@@ -93,11 +103,12 @@ from hominy.webpage.api import create_account, create_platform
 
 with SessionLocal() as session:
     case = create_project(session, name="forum case")
-    jd = create_person(session, name="jd", fullname="Jane Doe")
+    in_case = {"project_uuids": [case["uuid"]]}  # everything goes in a project
+    jd = create_person(session, name="jd", fullname="Jane Doe", **in_case)
     update_person(session, jd["uuid"], sex="f")
     create_note(session, jd["uuid"], "Found via forum signature")
 
-    email = create_identifier(session, kind="email", value="JD@example.com")
+    email = create_identifier(session, kind="email", value="JD@example.com", **in_case)
     uses = create_relationship(
         session, from_uuid=jd["uuid"], to_uuid=email["uuid"], kind="uses"
     )
@@ -114,15 +125,18 @@ with SessionLocal() as session:
         name="GitHub",
         url="https://github.com",
         profile_url="https://github.com/{}",
+        **in_case,
     )
     create_account(
         session,
         username="jdoe",
         platform_uuid=github["uuid"],
         person_uuid=jd["uuid"],
+        **in_case,
     )  # url filled in from profile_url
 
-    add_to_project(session, case["uuid"], jd["uuid"], email["uuid"])
+    other = create_project(session, name="second case")
+    add_to_project(session, other["uuid"], jd["uuid"])  # jd is in both now
     print(request_elements(session, identifier="jdoe"))
 ```
 
@@ -132,31 +146,38 @@ and `delete_<x>` (e.g. `create_place`, `request_organizations`,
 references to missing or wrong-type elements raise `InvalidReferenceError`,
 a duplicate identifier raises `DuplicateError`, and bad values (a missing
 required field, an end date before the start date) raise `InvalidValueError`.
+Breaking a project rule raises `ProjectRuleError` (a kind of
+`InvalidValueError`), and nothing is saved.
 
 ### Relationships
 
 A `Relationship` links any two elements: `from_uuid`, `to_uuid`, a free-form
 `kind` (lowercased, spaces become underscores: `lives_at`, `works_for`,
 `parent_of`, `uses`, `knows`...) and optional `start_date`/`end_date`. It's an
-element itself, so it can have notes, sources, data files and projects.
-Deleting either end deletes the relationship.
+element itself, so it can have notes, sources and data files. It isn't a
+project member itself: its two ends must share a project. Deleting either end
+deletes the relationship.
 
 ### Identifiers
 
 An `Identifier` has a `kind` (`email`, `phone`, `username`, `domain`, `ip`,
-`url`, or anything else) and a `value`, normalized so each is stored once:
-emails and domains are lowercased, phone numbers keep only digits and a
-leading `+`, usernames lose a leading `@`. `find_or_create_identifier()`
-returns the existing one. Link identifiers to people or organizations with
+`url`, or anything else) and a `value`, normalized so each is stored once
+per project: emails and domains are lowercased, phone numbers keep only
+digits and a leading `+`, usernames lose a leading `@`. Another project keeps
+its own copy. `find_or_create_identifier(session, kind, value, projects)`
+returns the one in those projects, or makes it there. Link identifiers to people or organizations with
 relationships; accounts point to their username identifier directly.
 
 ### Graph
 
-`request_graph(session, uuid, depth=1)` in `hominy.main.api` returns the
-neighbourhood of an element as `nodes` and `edges`, following relationships
-and the direct links between elements (account to platform, username, person
-or organization; platform to organization; organization to its webpages;
-project to members; data file to elements). `count_elements(session)` and
+`request_graph(session, uuid, depth=1, project_uuid=None)` in
+`hominy.main.api` returns the neighbourhood of an element as `nodes` and
+`edges`, following relationships and the direct links between elements
+(account to platform, username, person or organization; platform to
+organization; organization to its webpages; data file to elements). It stays
+inside one project: `project_uuid`, or the element's first project. The graph
+of a project is all of its members and the links between them; projects and
+relationships are never nodes. `count_elements(session)` and
 `request_elements_by_uuid(session, uuids)` are small helpers the web
 interface uses too.
 
@@ -177,10 +198,28 @@ element can have any number of sources.
 
 ### Projects
 
-A `Project` groups elements for an investigation. Membership is
-many-to-many: `add_to_project()`/`remove_from_project()`, or set
-`element_uuids` on the project. Every element's `project_uuids` lists its
+A `Project` is a container for an investigation's elements. The rules,
+enforced by the CRUD functions (and so by the web pages and HTTP API):
+
+- Every element other than projects and relationships belongs to at least
+  one project. Creating one needs `project_uuids`.
+- Linked elements (by a relationship or a direct reference, such as an
+  account's owner or platform) must share a project: no link leaves a
+  project.
+- An element can't be removed from its only project; delete it instead.
+- A project can only be deleted once it has no members.
+
+Membership is many-to-many (`add_to_project()`/`remove_from_project()`, or
+set `element_uuids` on the project, or `project_uuids` on the element), but
+an element in several projects is the unusual case: normally each project
+has its own copy of a person, place or identifier, with its own UUID.
+Platforms and identifiers are matched within a project, never across
 projects.
+
+`find_project_rule_violations(session)` lists anything breaking the rules
+(empty when all is well). Upgrading an older database puts elements that
+were in no project into a new "Miscellaneous" project and logs any links
+between elements that share no project, for fixing by hand.
 
 ### Search
 
@@ -198,18 +237,22 @@ with SessionLocal() as session:
     with open("reports/report_jdoe_simple.json") as f:  # maigret --json simple
         import_maigret(session, f.read(), project_uuid=case["uuid"])
     with open("jdoe.csv") as f:  # sherlock --csv
-        import_sherlock(session, f.read(), person_uuid=jd["uuid"])
+        import_sherlock(
+            session, f.read(), project_uuid=case["uuid"], person_uuid=jd["uuid"]
+        )
     with open("jdoe.txt") as f:  # sherlock's default output
-        import_sherlock(session, f.read(), username="jdoe")
+        import_sherlock(session, f.read(), project_uuid=case["uuid"], username="jdoe")
 ```
 
 Maigret's `simple` and `ndjson` JSON reports and Sherlock's CSV and text
 output are supported (Sherlock has no JSON output). Each found account
-becomes an Account on a Platform (matched by name, case-insensitively, or
-created), with a username Identifier and a Source naming the tool, the
-profile URL and the time. Re-importing reuses existing records and adds a new
-Source. Optional arguments: `project_uuid`, `person_uuid` (owner for accounts
-that have none), `retrieved_at` and `confidence`.
+becomes an Account on a Platform (matched by name within the project,
+case-insensitively, or created), with a username Identifier and a Source
+naming the tool, the profile URL and the time; all of them go in the project.
+Re-importing into the same project reuses existing records and adds a new
+Source. `project_uuid` is required; optional arguments: `person_uuid` (owner
+for accounts that have none, in the same project), `retrieved_at` and
+`confidence`.
 
 ## HTTP API overview
 
@@ -233,16 +276,19 @@ Each element type has the same CRUD endpoints:
 - `GET`, `PATCH`, `DELETE /api/<type>/<uuid>` read, partially update, delete
 
 Links between elements are given as UUIDs, e.g. `person_uuid` on an account or
-`from_uuid`/`to_uuid` on a relationship. `GET /api/relationships` also takes
+`from_uuid`/`to_uuid` on a relationship. Creating anything other than a
+project or relationship needs `project_uuids` (a list with at least one
+project). A change that breaks a project rule gets a 422 response that says
+which. `GET /api/relationships` also takes
 `element=<uuid>` and `kind=`; `GET /api/identifiers` takes `kind=`.
 
 Also:
 
 - `GET /api/elements?q=&type=&project=&identifier=` searches all elements
 - `GET /api/elements/<uuid>` returns any element's common fields
-- `GET /api/elements/<uuid>/graph?depth=1` returns the nodes and edges
-  around an element (relationships, plus direct links such as account to
-  platform or project to member)
+- `GET /api/elements/<uuid>/graph?depth=1&project=<uuid>` returns the nodes
+  and edges around an element inside one project (relationships, plus direct
+  links such as account to platform); for a project, all of its members
 - `GET`/`POST /api/elements/<uuid>/notes` lists or adds notes;
   `PATCH`/`DELETE /api/notes/<id>` edits or removes one
 - `GET`/`POST /api/elements/<uuid>/sources` lists or adds sources;
@@ -250,9 +296,10 @@ Also:
 - `PUT`/`DELETE /api/datafiles/<uuid>/elements/<element uuid>` links or unlinks
   a data file and an element
 - `PUT`/`DELETE /api/projects/<uuid>/elements/<element uuid>` adds or removes a
-  project member
+  project member (removing an element from its only project is refused;
+  deleting a project that still has members is too)
 - `POST /api/import/maigret` and `POST /api/import/sherlock` import a report
-  sent as the request body, with `project`, `person`, `retrieved_at`,
+  sent as the request body, with `project` (required), `person`, `retrieved_at`,
   `confidence` (and, for Sherlock text output, `username`) as query
   parameters:
 
