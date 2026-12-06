@@ -1,7 +1,7 @@
 <section class="box" id="members">
   <h2>{{ "Members" if s.uitype.type == "project" else "Linked elements" }} <span class="muted">{{ s.count }}</span></h2>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  {% set base = "/" ~ s.uitype.plural ~ "/" ~ s.record.uuid %}
+  {% set base = element_url(s.record) %}
   {% for t, items in s.groups %}
   <h3><span class="dot type-{{ t.type if t else '' }}"></span>{{ t.label_plural if t else "Other" }}</h3>
   <ul class="plain">
@@ -27,6 +27,6 @@
     </form>
   </details>
   {% if s.uitype.type == "project" %}
-  <p><a href="/graph/{{ s.record.uuid }}">Project graph</a></p>
+  <p><a href="{{ prefix }}/graph/{{ s.record.uuid }}">Project graph</a></p>
   {% endif %}
 </section>

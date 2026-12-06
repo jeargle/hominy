@@ -6,8 +6,8 @@
     <li>
       <a href="{{ element_url(p) }}">{{ label_of(p) }}</a>
       {% if s.can_leave %}
-      <form class="inline" method="post" action="/elements/{{ s.element_uuid }}/projects/{{ u }}/delete"
-            hx-post="/elements/{{ s.element_uuid }}/projects/{{ u }}/delete" hx-target="#projects" hx-swap="outerHTML">
+      <form class="inline" method="post" action="{{ prefix }}/elements/{{ s.element_uuid }}/projects/{{ u }}/delete"
+            hx-post="{{ prefix }}/elements/{{ s.element_uuid }}/projects/{{ u }}/delete" hx-target="#projects" hx-swap="outerHTML">
         <button class="link-button" aria-label="Remove from {{ label_of(p) }}">remove</button>
       </form>
       {% endif %}
@@ -16,8 +16,8 @@
   </ul>
   {% if s.member_of|length == 1 %}<p class="muted">Every element needs a project, so it can't leave its only one: delete it instead.</p>{% endif %}
   {% if s.all_projects %}
-  <form method="post" action="/elements/{{ s.element_uuid }}/projects" class="row"
-        hx-post="/elements/{{ s.element_uuid }}/projects" hx-target="#projects" hx-swap="outerHTML">
+  <form method="post" action="{{ prefix }}/elements/{{ s.element_uuid }}/projects" class="row"
+        hx-post="{{ prefix }}/elements/{{ s.element_uuid }}/projects" hx-target="#projects" hx-swap="outerHTML">
     <select name="project_uuid" aria-label="Project">
       {% for p in s.all_projects %}<option value="{{ p.uuid }}">{{ label_of(p) }}</option>{% endfor %}
     </select>

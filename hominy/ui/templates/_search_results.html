@@ -5,7 +5,8 @@
     <ul class="plain">
       {% for e in items %}
       <li>
-        <a href="{{ '/graph/' ~ e.uuid if to == 'graph' else element_url(e) }}">{{ label_of(e) }}</a>
+        <a href="{{ prefix ~ '/graph/' ~ e.uuid if to == 'graph' else element_url(e) }}">{{ label_of(e) }}</a>
+        {% if not current_project and e.project_uuids %}<span class="muted">in {% for u in e.project_uuids %}{{ label_of(project_names.get(u)) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
         {% if e.description %}<span class="muted">{{ e.description|truncate(80) }}</span>{% endif %}
       </li>
       {% endfor %}

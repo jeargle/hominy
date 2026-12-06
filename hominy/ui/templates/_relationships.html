@@ -11,8 +11,8 @@
         <td class="nowrap">{% if row.outgoing %}<span class="dot type-{{ other.type if other else '' }}"></span><a href="{{ element_url(other) }}">{{ label_of(other) }}</a>{% else %}this{% endif %}</td>
         <td class="muted nowrap">{% if rel.start_date or rel.end_date %}{{ rel.start_date or "?" }} – {{ rel.end_date or "" }}{% endif %}</td>
         <td class="right">
-          <form class="inline" method="post" action="/elements/{{ s.element_uuid }}/relationships/{{ rel.uuid }}/delete"
-                hx-post="/elements/{{ s.element_uuid }}/relationships/{{ rel.uuid }}/delete" hx-target="#relationships" hx-swap="outerHTML"
+          <form class="inline" method="post" action="{{ prefix }}/elements/{{ s.element_uuid }}/relationships/{{ rel.uuid }}/delete"
+                hx-post="{{ prefix }}/elements/{{ s.element_uuid }}/relationships/{{ rel.uuid }}/delete" hx-target="#relationships" hx-swap="outerHTML"
                 hx-confirm="Delete this relationship?">
             <button class="link-button">delete</button>
           </form>
@@ -24,8 +24,8 @@
   {% endif %}
   <details{% if error %} open{% endif %}>
     <summary>Add a relationship</summary>
-    <form method="post" action="/elements/{{ s.element_uuid }}/relationships" class="compact"
-          hx-post="/elements/{{ s.element_uuid }}/relationships" hx-target="#relationships" hx-swap="outerHTML">
+    <form method="post" action="{{ prefix }}/elements/{{ s.element_uuid }}/relationships" class="compact"
+          hx-post="{{ prefix }}/elements/{{ s.element_uuid }}/relationships" hx-target="#relationships" hx-swap="outerHTML">
       <div class="row">
         <label>Direction
           <select name="direction">

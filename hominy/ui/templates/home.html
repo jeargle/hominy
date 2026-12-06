@@ -1,52 +1,46 @@
 {% extends "base.html" %}
-{% block title %}Home{% endblock %}
+{% block title %}Projects{% endblock %}
 {% block content %}
-<section class="intro">
-  <h1>hominy</h1>
-  <p>A small OSINT database for people, their online accounts and identifiers, the organizations and places around them, and where each fact came from.</p>
+<div class="section-head">
+  <h1>Projects</h1>
+  <a class="button primary" href="/projects/new">New project</a>
+</div>
+<p class="muted">Choose a project to work on. Everything in hominy belongs to a project, and the lists, search and graph inside a project only show what's in it.</p>
+
+{% if projects %}
+<section class="project-cards">
+  {% for p in projects %}{% set c = counts[p.uuid] %}{% set base = "/projects/" ~ p.uuid %}
+  <article class="project-card">
+    <h2><a href="{{ base }}">{{ label_of(p) }}</a></h2>
+    {% if p.description %}<p class="muted">{{ p.description|truncate(160) }}</p>{% endif %}
+    <p class="project-counts">
+      {% for t in TYPES if t.type != "project" and c.get(t.type) %}
+      <a href="{{ base }}/{{ t.plural }}"><span class="dot type-{{ t.type }}"></span>{{ c[t.type] }} {{ t.label_plural.lower() if c[t.type] != 1 else t.label.lower() }}</a>
+      {% else %}
+      <span class="muted">Empty so far.</span>
+      {% endfor %}
+    </p>
+    <p class="project-links">
+      <a class="button small" href="{{ base }}">Open</a>
+      <a class="button small" href="{{ base }}/graph/{{ p.uuid }}">Graph</a>
+      <a class="button small" href="{{ base }}/people/new">New person</a>
+    </p>
+  </article>
+  {% endfor %}
+</section>
+
+<section>
+  <h2>Search all projects</h2>
   <form action="/search" method="get" class="bigsearch" role="search">
-    <input type="search" name="q" placeholder="Search names, usernames, emails, phone numbers..." aria-label="Search everything" autofocus>
+    <input type="search" name="q" placeholder="Names, usernames, emails, phone numbers..." aria-label="Search all projects">
     <button>Search</button>
   </form>
 </section>
-
-<section class="cards">
-  {% for t in TYPES %}
-  <a class="card" href="/{{ t.plural }}">
-    <span class="card-count">{{ counts.get(t.type, 0) }}</span>
-    <span class="card-title"><span class="dot type-{{ t.type }}"></span>{{ t.label_plural }}</span>
-    <span class="card-blurb">{{ t.blurb }}</span>
-  </a>
-  {% endfor %}
-  <a class="card" href="/graph">
-    <span class="card-count">&nbsp;</span>
-    <span class="card-title">Graph</span>
-    <span class="card-blurb">Explore the connections around any element.</span>
-  </a>
+{% else %}
+<section class="box">
+  <p>No projects yet. A project holds the people, accounts, places and other records of one investigation.</p>
+  <p><a class="button primary" href="/projects/new">Create a project</a></p>
+  <p class="muted">Or load the example projects: <code>uv run hominy-example all</code>.</p>
 </section>
-
-<section>
-  <div class="section-head">
-    <h2>Projects</h2>
-    <a class="button" href="/projects/new">New project</a>
-  </div>
-  {% if projects %}
-  <ul class="plain">
-    {% for p in projects %}
-    <li><a href="{{ element_url(p) }}">{{ label_of(p) }}</a> <span class="muted">{{ p.element_uuids|length }} members</span></li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="muted">No projects yet. A project groups the people, accounts and other records of one investigation.</p>
-  {% endif %}
-</section>
-
-<section>
-  <h2>Quick add</h2>
-  <p>
-    {% for t in TYPES if t.type in ("person", "organization", "account", "identifier", "place") %}
-    <a class="button" href="/{{ t.plural }}/new">New {{ t.label.lower() }}</a>
-    {% endfor %}
-  </p>
-</section>
+{% endif %}
 {% endblock %}

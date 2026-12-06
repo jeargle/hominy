@@ -34,10 +34,17 @@ def request_webpage(session: Session, uuid: UUID | str) -> dict:
 
 
 def request_webpages(
-    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+    session: Session,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    project_uuid: UUID | str | None = None,
 ) -> list[dict]:
-    """List Webpage records; ``q`` filters by a substring of the name."""
-    return base.request_many(session, WEBPAGE, q=q, limit=limit, offset=offset)
+    """List Webpage records; ``q`` filters by a substring of the name;
+    ``project_uuid`` keeps only members of that Project."""
+    return base.request_many(
+        session, WEBPAGE, q=q, limit=limit, offset=offset, project_uuid=project_uuid
+    )
 
 
 def update_webpage(session: Session, uuid: UUID | str, **values) -> dict:
@@ -73,10 +80,17 @@ def request_platform(session: Session, uuid: UUID | str) -> dict:
 
 
 def request_platforms(
-    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+    session: Session,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    project_uuid: UUID | str | None = None,
 ) -> list[dict]:
-    """List Platform records; ``q`` filters by a substring of the name."""
-    return base.request_many(session, PLATFORM, q=q, limit=limit, offset=offset)
+    """List Platform records; ``q`` filters by a substring of the name;
+    ``project_uuid`` keeps only members of that Project."""
+    return base.request_many(
+        session, PLATFORM, q=q, limit=limit, offset=offset, project_uuid=project_uuid
+    )
 
 
 def update_platform(session: Session, uuid: UUID | str, **values) -> dict:
@@ -179,10 +193,17 @@ def request_account(session: Session, uuid: UUID | str) -> dict:
 
 
 def request_accounts(
-    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+    session: Session,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    project_uuid: UUID | str | None = None,
 ) -> list[dict]:
-    """List Account records; ``q`` filters by a substring of the name."""
-    return base.request_many(session, ACCOUNT, q=q, limit=limit, offset=offset)
+    """List Account records; ``q`` filters by a substring of the name;
+    ``project_uuid`` keeps only members of that Project."""
+    return base.request_many(
+        session, ACCOUNT, q=q, limit=limit, offset=offset, project_uuid=project_uuid
+    )
 
 
 def update_account(session: Session, uuid: UUID | str, **values) -> dict:

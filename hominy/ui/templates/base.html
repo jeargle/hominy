@@ -12,13 +12,18 @@
   <header class="topbar">
     <a class="brand" href="/">hominy</a>
     <nav>
-      {% for t in TYPES %}
-        <a href="/{{ t.plural }}"{% if uitype is defined and uitype.type == t.type %} aria-current="page"{% endif %}>{{ t.label_plural }}</a>
-      {% endfor %}
-      <a href="/graph">Graph</a>
+      {% if current_project %}
+        <a class="current-project" href="{{ prefix }}"{% if record is defined and record.uuid == current_project.uuid %} aria-current="page"{% endif %}>{{ label_of(current_project) }}</a>
+        {% for t in TYPES if t.type != "project" %}
+        <a href="{{ prefix }}/{{ t.plural }}"{% if uitype is defined and uitype.type == t.type %} aria-current="page"{% endif %}>{{ t.label_plural }}</a>
+        {% endfor %}
+        <a href="{{ prefix }}/graph/{{ current_project.uuid }}"{% if graph_meta is defined %} aria-current="page"{% endif %}>Graph</a>
+      {% else %}
+        <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Projects</a>
+      {% endif %}
     </nav>
-    <form class="topsearch" action="/search" method="get" role="search">
-      <input type="search" name="q" placeholder="Search names and identifiers" aria-label="Search" value="{{ q if q is defined and request.url.path == '/search' else '' }}">
+    <form class="topsearch" action="{{ prefix }}/search" method="get" role="search">
+      <input type="search" name="q" placeholder="{{ 'Search this project' if current_project else 'Search all projects' }}" aria-label="Search" value="{{ q if q is defined and request.url.path.endswith('/search') else '' }}">
     </form>
   </header>
   <main>

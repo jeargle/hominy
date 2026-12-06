@@ -200,18 +200,37 @@ def request_one(session: Session, resource: Resource, uuid: UUID | str) -> dict:
     return resource.as_dict(get_element(session, resource.model, uuid))
 
 
+def in_project(session: Session, model, project_uuid: UUID | str):
+    """A where-clause keeping elements of ``model`` that are in the Project:
+    its members, or for relationships, those with both ends members."""
+    from hominy.project.models import Project, project_element
+    from hominy.relationship.models import Relationship
+
+    project = get_element(session, Project, project_uuid)
+    members = select(project_element.c.element_id).where(
+        project_element.c.project_id == project.id
+    )
+    if model is Relationship:
+        return Relationship.from_id.in_(members) & Relationship.to_id.in_(members)
+    return model.id.in_(members)
+
+
 def request_many(
     session: Session,
     resource: Resource,
     q: str | None = None,
     limit: int = 100,
     offset: int = 0,
+    project_uuid: UUID | str | None = None,
 ) -> list[dict]:
-    """List elements of one type, optionally filtered by a name substring."""
+    """List elements of one type, optionally filtered by a name substring
+    and to one Project."""
     model = resource.model
     stmt = select(model).order_by(model.id).limit(limit).offset(offset)
     if q:
         stmt = stmt.where(model.name.ilike(f"%{q}%"))
+    if project_uuid is not None:
+        stmt = stmt.where(in_project(session, model, project_uuid))
     return [resource.as_dict(obj) for obj in session.scalars(stmt)]
 
 
@@ -316,10 +335,28 @@ def request_elements_by_uuid(
     return {obj.uuid: _element_dict(obj) for obj in session.scalars(stmt)}
 
 
-def count_elements(session: Session) -> dict[str, int]:
-    """Number of elements of each type, e.g. ``{"person": 3, "place": 1}``."""
+def count_elements(
+    session: Session, project_uuid: UUID | str | None = None
+) -> dict[str, int]:
+    """Number of elements of each type, e.g. ``{"person": 3, "place": 1}``.
+    With ``project_uuid``, those in that Project (and the relationships
+    between them)."""
+    from hominy.relationship.models import Relationship
+
     stmt = select(Element.type, func.count()).group_by(Element.type)
-    return dict(session.execute(stmt).all())
+    if project_uuid is None:
+        return dict(session.execute(stmt).all())
+    counts = dict(
+        session.execute(stmt.where(in_project(session, Element, project_uuid))).all()
+    )
+    relationships = session.scalar(
+        select(func.count())
+        .select_from(Relationship)
+        .where(in_project(session, Relationship, project_uuid))
+    )
+    if relationships:
+        counts["relationship"] = relationships
+    return counts
 
 
 def link_rows(session: Session, ids: Iterable[int] | None = None) -> list[tuple]:

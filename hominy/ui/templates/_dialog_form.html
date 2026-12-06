@@ -1,6 +1,6 @@
-{% from "_fields.html" import render_fields, render_link, render_project %}
-<form class="edit" method="post" action="/{{ uitype.plural }}/new"
-      hx-post="/{{ uitype.plural }}/new" hx-target="#dialog">
+{% from "_fields.html" import render_fields, render_link, render_project with context %}
+<form class="edit" method="post" action="{{ prefix }}/{{ uitype.plural }}/new"
+      hx-post="{{ prefix }}/{{ uitype.plural }}/new" hx-target="#dialog">
   <div class="dialog-head">
     <h2>New {{ uitype.label.lower() }}</h2>
     <button type="button" class="link-button" data-close-dialog aria-label="Close">✕</button>

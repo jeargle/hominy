@@ -3,9 +3,9 @@
 {% block content %}
 <h1>Graph</h1>
 <p class="muted">Pick an element to see what it's connected to. Every detail page also has a Graph button.</p>
-<form action="/search" method="get" class="bigsearch" role="search">
+<form action="{{ prefix }}/search" method="get" class="bigsearch" role="search">
   <input type="search" name="q" placeholder="Name, username, email..." aria-label="Find an element" autofocus
-         hx-get="/search?to=graph" hx-trigger="input changed delay:300ms, search" hx-target="#results">
+         hx-get="{{ prefix }}/search?to=graph" hx-trigger="input changed delay:300ms, search" hx-target="#results">
   <input type="hidden" name="to" value="graph">
   <button>Search</button>
 </form>

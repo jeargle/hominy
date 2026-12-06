@@ -75,9 +75,10 @@ def request_identifiers(
     limit: int = 100,
     offset: int = 0,
     kind: str | None = None,
+    project_uuid: UUID | str | None = None,
 ) -> list[dict]:
     """List Identifiers; ``q`` filters by a substring of the value (or name),
-    ``kind`` by kind."""
+    ``kind`` by kind, ``project_uuid`` keeps that Project's."""
     stmt = select(Identifier).order_by(Identifier.id).limit(limit).offset(offset)
     if q:
         stmt = stmt.where(
@@ -85,6 +86,8 @@ def request_identifiers(
         )
     if kind:
         stmt = stmt.where(Identifier.kind == kind.strip().lower())
+    if project_uuid is not None:
+        stmt = stmt.where(base.in_project(session, Identifier, project_uuid))
     return [IDENTIFIER.as_dict(obj) for obj in session.scalars(stmt)]
 
 

@@ -24,7 +24,7 @@
 <p class="muted" id="graph-scope">
   {% if project_graph %}Every member of this project and the links between them.
   {% else %}In project <a href="{{ element_url(p) }}">{{ label_of(p) }}</a>
-  (<a href="/graph/{{ project }}">whole project graph</a>){% if projects|length > 1 %}; this element is in {{ projects|length }} projects{% endif %}.{% endif %}
+  (<a href="{{ prefix }}/graph/{{ project }}">whole project graph</a>){% if projects|length > 1 %}; this element is in {{ projects|length }} projects{% endif %}.{% endif %}
 </p>
 {% else %}
 <p class="error" role="alert">This element isn't in any project, so it has no graph. Add it to a project on its <a href="{{ element_url(element) }}">details page</a>.</p>

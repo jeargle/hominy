@@ -174,13 +174,73 @@ def test_graph_api(client, session, sample):
 #
 
 
-def test_home(client, sample):
+def test_home(client, sample, project):
+    """The landing page lists the projects, with what's in each."""
     page = client.get("/")
     assert page.status_code == 200
-    assert "case 1" in page.text
-    for t in TYPES:
-        assert f'href="/{t.plural}"' in page.text
+    assert "case 1" in page.text and "test project" in page.text
+    case = sample["case"]["uuid"]
+    assert f'href="/projects/{case}/people"' in page.text  # 1 person
+    assert "1 person" in page.text
+    assert f'href="/projects/{project}/graph/{project}"' in page.text
+    assert f'href="/projects/{case}/organizations"' not in page.text  # none
     assert '<script src="/static/vendor/htmx-2.0.11.min.js">' in page.text
+
+
+#
+# Pages inside a project
+#
+
+
+def test_project_pages(client, session, sample, project):
+    case = sample["case"]["uuid"]
+    base = f"/projects/{case}"
+    # Lists show only the project's elements, and links stay inside it.
+    people = client.get(f"{base}/people").text
+    assert ">jd<" in people
+    assert f'href="{base}/people/{sample["jd"]["uuid"]}"' in people
+    assert f'href="{base}/organizations"' in people  # nav
+    assert client.get(f"{base}/organizations").text.count("acme") == 0
+    assert "acme" in client.get(f"/projects/{project}/organizations").text
+    # Relationships: those between the project's members.
+    rels = client.get(f"/projects/{project}/relationships").text
+    assert "works_for" in rels
+    assert ">jd</a>" not in client.get(f"{base}/relationships").text
+
+    # Detail pages only for members; search only finds members.
+    assert client.get(f"{base}/people/{sample['jd']['uuid']}").status_code == 200
+    acme = sample["acme"]["uuid"]
+    assert client.get(f"{base}/organizations/{acme}").status_code == 404
+    assert ">acme<" not in client.get(f"{base}/search?q=acme").text
+    assert ">acme<" in client.get(f"/projects/{project}/search?q=acme").text
+    assert "acme" not in client.get(f"{base}/pick?field=x&q=acme").text
+
+    # The project's own page counts its members, by type.
+    home = client.get(base).text
+    assert f'href="{base}/people"' in home and f'href="{base}/graph/{case}"' in home
+    assert '<a href="/">Projects</a>' in home  # breadcrumb back to the list
+
+    # New records go in the current project without asking.
+    create_project(session, name="third")
+    form = client.get(f"{base}/places/new").text
+    assert f'name="project_uuids" value="{case}"' in form
+    response = client.post(
+        f"{base}/places/new",
+        data={"name": "office", "project_uuids": str(case)},
+        follow_redirects=False,
+    )
+    assert response.headers["location"].startswith(f"{base}/places/")
+
+    # The graph stays in the project.
+    graph = client.get(f"{base}/graph/{sample['jd']['uuid']}").text
+    assert f'"prefix": "{base}"' in graph
+    assert client.get(f"{base}/graph/{acme}").status_code == 404
+    assert (
+        client.get(f"{base}/graph").headers.get("location") is None
+    )  # redirect followed
+    # An unknown project is a 404.
+    missing = "/projects/00000000-0000-0000-0000-000000000000/people"
+    assert client.get(missing).status_code == 404
 
 
 def test_static_files(client):
