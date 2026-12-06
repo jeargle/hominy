@@ -70,9 +70,16 @@ def get_graph(
     session: SessionDep,
     depth: Annotated[int, Query(ge=0, le=4)] = 1,
     max_nodes: Annotated[int, Query(ge=1, le=2000)] = 300,
+    project: Annotated[
+        UUID | None,
+        Query(description="Project to stay inside (default: the element's first)"),
+    ] = None,
 ):
-    """Nodes and edges around an element, ``depth`` steps out."""
-    return api.request_graph(session, uuid, depth=depth, max_nodes=max_nodes)
+    """Nodes and edges around an element, ``depth`` steps out, inside one
+    project. The graph of a project is all of its members."""
+    return api.request_graph(
+        session, uuid, depth=depth, max_nodes=max_nodes, project_uuid=project
+    )
 
 
 @elements_router.get("/{uuid}/notes", response_model=list[schemas.NoteRead])

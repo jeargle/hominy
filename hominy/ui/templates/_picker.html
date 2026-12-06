@@ -5,7 +5,7 @@
   <label class="pick"><input type="radio" name="{{ field }}" value="{{ current.uuid }}" checked> <span class="dot type-{{ current.type }}"></span>{{ label_of(current) }} <span class="muted">{{ BY_TYPE[current.type].label if current.type in BY_TYPE else current.type }}</span></label>
   {% endif %}
   <input type="search" name="q" placeholder="Search to choose..." aria-label="Search for {{ label or 'an element' }}" autocomplete="off"
-         hx-get="/pick" hx-vals='{"field": "{{ field }}"}' hx-trigger="input changed delay:250ms, search"
+         hx-get="/pick" hx-vals='{"field": "{{ field }}", "projects": "{{ scope|default("") }}"}' hx-trigger="input changed delay:250ms, search"
          hx-target="next .pick-results" hx-swap="innerHTML" hx-sync="this:replace">
   <div class="pick-results"></div>
 </div>

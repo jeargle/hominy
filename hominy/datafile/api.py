@@ -53,7 +53,7 @@ def link_element(
     element = base.get_element(session, Element, element_uuid)
     if element not in datafile.elements:
         datafile.elements.append(element)
-    session.commit()
+    base.save(session, None, datafile)
     return DATAFILE.as_dict(datafile)
 
 

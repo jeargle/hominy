@@ -1,11 +1,11 @@
-{% macro render_fields(fields, values, names, id_prefix="f") %}
+{% macro render_fields(fields, values, names, id_prefix="f", scope="") %}
 {% for f in fields %}
 {% set fid = id_prefix ~ "-" ~ f.name %}
 {% set value = values.get(f.name, "") or "" %}
 <div class="field">
   {% if f.widget == "element" %}
   <span class="label">{{ f.label }}{% if f.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</span>
-  {% with field=f.name, current=names.get(value), label=f.label %}{% include "_picker.html" %}{% endwith %}
+  {% with field=f.name, current=names.get(value), label=f.label, scope=scope %}{% include "_picker.html" %}{% endwith %}
   {% else %}
   <label for="{{ fid }}">{{ f.label }}{% if f.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
   {% if f.widget == "textarea" %}
@@ -52,5 +52,26 @@
   </div>
   {% endif %}
 </fieldset>
+{% endif %}
+{% endmacro %}
+
+{# The project a new element goes in (required): fixed if there's one choice. #}
+{% macro render_project(projects, values, id_prefix="f") %}
+{% if projects %}
+{% set fid = id_prefix ~ "-project" %}
+{% set current = values.get("project_uuids", "") %}
+<div class="field">
+  {% if projects|length == 1 %}
+  <span class="label">Project</span>
+  <input type="hidden" name="project_uuids" value="{{ projects[0].uuid }}">
+  <span>{{ label_of(projects[0]) }}</span>
+  {% else %}
+  <label for="{{ fid }}">Project <span class="req" aria-hidden="true">*</span></label>
+  <select id="{{ fid }}" name="project_uuids" required>
+    {% for p in projects %}<option value="{{ p.uuid }}"{% if p.uuid|string == current %} selected{% endif %}>{{ label_of(p) }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <small class="muted">Linked elements must share a project. Add it to more projects on its page.</small>
+</div>
 {% endif %}
 {% endmacro %}

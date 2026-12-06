@@ -32,8 +32,9 @@ uv run hominy-example all        # load all of them
 
 Each data set becomes its own project ("Example: ..."), so you can open
 the project page and its graph. Loading the same one twice is refused.
-Places, organizations and platforms with the same name are shared between
-data sets (Chicago appears in two), and so are identical identifiers.
+Each project has its own copy of everything in it: Chicago appears in two
+data sets, so there are two Chicago places, one in each project. Within a
+data set, identical identifiers are stored once.
 
 From Python, `hominy.importer.api.import_dataset(session, data)` loads a
 data set in this format; see its docstring.

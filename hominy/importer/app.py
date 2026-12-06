@@ -21,7 +21,9 @@ Report = Annotated[
     bytes,
     Body(media_type="application/octet-stream", description="The report file"),
 ]
-ProjectQ = Annotated[UUID | None, Query(description="Add results to this Project")]
+ProjectQ = Annotated[
+    UUID | None, Query(description="Project for the results (required)")
+]
 PersonQ = Annotated[UUID | None, Query(description="Owner of the found accounts")]
 RetrievedQ = Annotated[
     datetime | None, Query(description="When the search ran (default: now)")

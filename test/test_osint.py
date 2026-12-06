@@ -9,6 +9,7 @@ from hominy.datafile.api import create_datafile
 from hominy.identifier.api import (
     create_identifier,
     find_or_create_identifier,
+    lookup_identifier,
     request_identifiers,
     update_identifier,
 )
@@ -17,14 +18,22 @@ from hominy.main.api import (
     InvalidValueError,
     MissingFieldError,
     NotFoundError,
+    ProjectRuleError,
     create_source,
     delete_source,
+    find_project_rule_violations,
+    get_element,
     request_elements,
     request_sources,
     update_source,
 )
 from hominy.organization.api import create_organization
-from hominy.person.api import create_person, delete_person
+from hominy.person.api import (
+    create_person,
+    delete_person,
+    request_person,
+    update_person,
+)
 from hominy.place.api import create_place
 from hominy.project.api import (
     add_to_project,
@@ -33,6 +42,7 @@ from hominy.project.api import (
     remove_from_project,
     request_project,
 )
+from hominy.project.models import Project
 from hominy.relationship.api import (
     create_relationship,
     request_relationship,
@@ -52,32 +62,46 @@ from hominy.webpage.api import create_account, create_platform
         ("pgp", " ABCD 1234 ", ("pgp", "ABCD 1234")),
     ],
 )
-def test_identifier_normalized(session, kind, value, expected):
-    identifier = create_identifier(session, kind=kind, value=value)
+def test_identifier_normalized(session, kind, value, expected, project):
+    identifier = create_identifier(
+        session, project_uuids=[project], kind=kind, value=value
+    )
     assert (identifier["kind"], identifier["value"]) == expected
     assert identifier["name"] == expected[1]
 
 
-def test_identifier_unique_after_normalizing(session):
-    first = create_identifier(session, kind="email", value="jd@example.com")
+def test_identifier_unique_after_normalizing(session, project):
+    first = create_identifier(
+        session, project_uuids=[project], kind="email", value="jd@example.com"
+    )
     with pytest.raises(DuplicateError):
-        create_identifier(session, kind="email", value="JD@example.com")
-    found = find_or_create_identifier(session, "email", " Jd@Example.com")
+        create_identifier(
+            session, project_uuids=[project], kind="email", value="JD@example.com"
+        )
+    found = find_or_create_identifier(
+        session, "email", " Jd@Example.com", [get_element(session, Project, project)]
+    )
     assert found.uuid == first["uuid"]
     # Same value, different kind is a different identifier
-    create_identifier(session, kind="username", value="jd@example.com")
+    create_identifier(
+        session, project_uuids=[project], kind="username", value="jd@example.com"
+    )
 
 
-def test_identifier_requires_kind_and_value(session):
+def test_identifier_requires_kind_and_value(session, project):
     with pytest.raises(MissingFieldError):
-        create_identifier(session, kind="email")
-    identifier = create_identifier(session, kind="email", value="a@b.c")
+        create_identifier(session, project_uuids=[project], kind="email")
+    identifier = create_identifier(
+        session, project_uuids=[project], kind="email", value="a@b.c"
+    )
     with pytest.raises(MissingFieldError):
         update_identifier(session, identifier["uuid"], value=None)
 
 
-def test_identifier_update_renormalizes(session):
-    identifier = create_identifier(session, kind="email", value="a@b.c")
+def test_identifier_update_renormalizes(session, project):
+    identifier = create_identifier(
+        session, project_uuids=[project], kind="email", value="a@b.c"
+    )
     updated = update_identifier(session, identifier["uuid"], value="NEW@B.C")
     assert (updated["value"], updated["name"]) == ("new@b.c", "new@b.c")
     named = update_identifier(session, identifier["uuid"], name="work email")
@@ -85,16 +109,18 @@ def test_identifier_update_renormalizes(session):
     assert renamed["name"] == "work email"  # a custom name is kept
 
 
-def test_request_identifiers_filters(session):
-    create_identifier(session, kind="email", value="jd@example.com")
-    create_identifier(session, kind="username", value="jd")
+def test_request_identifiers_filters(session, project):
+    create_identifier(
+        session, project_uuids=[project], kind="email", value="jd@example.com"
+    )
+    create_identifier(session, project_uuids=[project], kind="username", value="jd")
     assert len(request_identifiers(session, q="jd")) == 2
     assert [i["kind"] for i in request_identifiers(session, kind="EMAIL")] == ["email"]
 
 
-def test_relationship_crud(session):
-    person = create_person(session, name="jd")
-    org = create_organization(session, name="acme")
+def test_relationship_crud(session, project):
+    person = create_person(session, project_uuids=[project], name="jd")
+    org = create_organization(session, project_uuids=[project], name="acme")
     rel = create_relationship(
         session,
         from_uuid=person["uuid"],
@@ -124,10 +150,10 @@ def test_relationship_crud(session):
         create_relationship(session, from_uuid=person["uuid"], kind="knows")
 
 
-def test_request_relationships_filters(session):
-    a = create_person(session, name="a")
-    b = create_person(session, name="b")
-    home = create_place(session, name="home")
+def test_request_relationships_filters(session, project):
+    a = create_person(session, project_uuids=[project], name="a")
+    b = create_person(session, project_uuids=[project], name="b")
+    home = create_place(session, project_uuids=[project], name="home")
     create_relationship(session, from_uuid=a["uuid"], to_uuid=b["uuid"], kind="knows")
     create_relationship(
         session, from_uuid=b["uuid"], to_uuid=home["uuid"], kind="lives_at"
@@ -139,9 +165,9 @@ def test_request_relationships_filters(session):
     ]
 
 
-def test_deleting_an_end_deletes_the_relationship(session):
-    a = create_person(session, name="a")
-    b = create_person(session, name="b")
+def test_deleting_an_end_deletes_the_relationship(session, project):
+    a = create_person(session, project_uuids=[project], name="a")
+    b = create_person(session, project_uuids=[project], name="b")
     rel = create_relationship(
         session, from_uuid=a["uuid"], to_uuid=b["uuid"], kind="knows"
     )
@@ -150,9 +176,9 @@ def test_deleting_an_end_deletes_the_relationship(session):
         request_relationship(session, rel["uuid"])
 
 
-def test_sources(session):
-    person = create_person(session, name="jd")
-    shot = create_datafile(session, name="shot.png")
+def test_sources(session, project):
+    person = create_person(session, project_uuids=[project], name="jd")
+    shot = create_datafile(session, project_uuids=[project], name="shot.png")
     when = datetime(2026, 1, 2, 3, 4, tzinfo=UTC)
     source = create_source(
         session,
@@ -179,9 +205,9 @@ def test_sources(session):
     assert request_sources(session, person["uuid"]) == []
 
 
-def test_sources_on_relationships(session):
-    a = create_person(session, name="a")
-    b = create_person(session, name="b")
+def test_sources_on_relationships(session, project):
+    a = create_person(session, project_uuids=[project], name="a")
+    b = create_person(session, project_uuids=[project], name="b")
     rel = create_relationship(
         session, from_uuid=a["uuid"], to_uuid=b["uuid"], kind="knows"
     )
@@ -190,10 +216,10 @@ def test_sources_on_relationships(session):
 
 
 def test_projects(session):
-    a = create_person(session, name="a")
-    b = create_person(session, name="b")
-    case1 = create_project(session, name="case 1", element_uuids=[a["uuid"]])
+    case1 = create_project(session, name="case 1")
     case2 = create_project(session, name="case 2")
+    a = create_person(session, project_uuids=[case1["uuid"]], name="a")
+    b = create_person(session, project_uuids=[case2["uuid"]], name="b")
 
     add_to_project(session, case2["uuid"], a["uuid"], b["uuid"])
     add_to_project(session, case2["uuid"], a["uuid"])  # already there: no-op
@@ -209,21 +235,78 @@ def test_projects(session):
     remove_from_project(session, case2["uuid"], a["uuid"])
     assert request_project(session, case2["uuid"])["element_uuids"] == [b["uuid"]]
 
+    # A project with members can't be deleted; an empty one can.
+    with pytest.raises(ProjectRuleError):
+        delete_project(session, case1["uuid"])
+    delete_person(session, a["uuid"])
     delete_project(session, case1["uuid"])
-    assert len(request_elements(session, type="person")) == 2  # members are kept
+    assert len(request_elements(session, type="person")) == 1
 
 
-def test_search(session):
-    jane = create_person(session, name="Jane")
-    create_person(session, name="Janet")
-    acme = create_organization(session, name="Jane's Bakery")
-    email = create_identifier(session, kind="email", value="jane@example.com")
+def test_project_rules(session):
+    case1 = create_project(session, name="case 1")
+    case2 = create_project(session, name="case 2")
+    a = create_person(session, project_uuids=[case1["uuid"]], name="a")
+    b = create_person(session, project_uuids=[case2["uuid"]], name="b")
+
+    with pytest.raises(ProjectRuleError, match="isn't in any project"):
+        create_person(session, name="orphan")
+    with pytest.raises(ProjectRuleError, match="share no project"):
+        create_relationship(
+            session, from_uuid=a["uuid"], to_uuid=b["uuid"], kind="knows"
+        )
+    with pytest.raises(ProjectRuleError, match="share no project"):
+        create_account(
+            session, project_uuids=[case2["uuid"]], person_uuid=a["uuid"], name="x"
+        )
+    # Removing an element from its only project is refused: delete it instead.
+    with pytest.raises(ProjectRuleError, match="isn't in any project"):
+        remove_from_project(session, case1["uuid"], a["uuid"])
+    with pytest.raises(ProjectRuleError, match="isn't in any project"):
+        update_person(session, a["uuid"], project_uuids=[])
+    # Projects and relationships can't be members.
+    with pytest.raises(ProjectRuleError):
+        add_to_project(session, case1["uuid"], case2["uuid"])
+
+    # Once both are in case 1 they can be linked, and then b can't leave it.
+    add_to_project(session, case1["uuid"], b["uuid"])
+    create_relationship(session, from_uuid=a["uuid"], to_uuid=b["uuid"], kind="knows")
+    with pytest.raises(ProjectRuleError, match="share no project"):
+        remove_from_project(session, case1["uuid"], b["uuid"])
+    assert find_project_rule_violations(session) == []
+    # A failed change leaves nothing behind.
+    assert len(request_elements(session, type="person")) == 2
+    assert request_person(session, b["uuid"])["project_uuids"] == [
+        case1["uuid"],
+        case2["uuid"],
+    ]
+
+
+def test_identifiers_are_per_project(session):
+    case1 = create_project(session, name="case 1")["uuid"]
+    case2 = create_project(session, name="case 2")["uuid"]
+    one = create_identifier(session, project_uuids=[case1], kind="email", value="a@b.c")
+    two = create_identifier(session, project_uuids=[case2], kind="email", value="a@b.c")
+    assert one["uuid"] != two["uuid"]
+    assert lookup_identifier(session, "email", "A@B.C", case2).uuid == two["uuid"]
+    with pytest.raises(DuplicateError):
+        update_identifier(session, two["uuid"], project_uuids=[case1, case2])
+
+
+def test_search(session, project):
+    jane = create_person(session, project_uuids=[project], name="Jane")
+    create_person(session, project_uuids=[project], name="Janet")
+    acme = create_organization(session, project_uuids=[project], name="Jane's Bakery")
+    email = create_identifier(
+        session, project_uuids=[project], kind="email", value="jane@example.com"
+    )
     create_relationship(
         session, from_uuid=jane["uuid"], to_uuid=email["uuid"], kind="uses"
     )
-    github = create_platform(session, name="GitHub")
+    github = create_platform(session, project_uuids=[project], name="GitHub")
     account = create_account(
         session,
+        project_uuids=[project],
         username="jdoe99",
         platform_uuid=github["uuid"],
         organization_uuid=acme["uuid"],

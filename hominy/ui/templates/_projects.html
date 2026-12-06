@@ -5,13 +5,16 @@
     {% for u in s.member_of %}{% set p = s.projects.get(u) %}
     <li>
       <a href="{{ element_url(p) }}">{{ label_of(p) }}</a>
+      {% if s.can_leave %}
       <form class="inline" method="post" action="/elements/{{ s.element_uuid }}/projects/{{ u }}/delete"
             hx-post="/elements/{{ s.element_uuid }}/projects/{{ u }}/delete" hx-target="#projects" hx-swap="outerHTML">
         <button class="link-button" aria-label="Remove from {{ label_of(p) }}">remove</button>
       </form>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
+  {% if s.member_of|length == 1 %}<p class="muted">Every element needs a project, so it can't leave its only one: delete it instead.</p>{% endif %}
   {% if s.all_projects %}
   <form method="post" action="/elements/{{ s.element_uuid }}/projects" class="row"
         hx-post="/elements/{{ s.element_uuid }}/projects" hx-target="#projects" hx-swap="outerHTML">
@@ -21,6 +24,6 @@
     <button>Add to project</button>
   </form>
   {% elif not s.member_of %}
-  <p class="muted">No projects yet. <a href="/projects/new">Create one</a>.</p>
+  <p class="error">Not in any project. <a href="/projects/new">Create one</a> and add it.</p>
   {% endif %}
 </section>

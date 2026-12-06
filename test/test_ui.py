@@ -8,6 +8,8 @@ import pytest
 from hominy.datafile.api import create_datafile, request_datafile
 from hominy.identifier.api import create_identifier
 from hominy.main.api import (
+    InvalidValueError,
+    NotFoundError,
     count_elements,
     create_note,
     request_element,
@@ -18,6 +20,7 @@ from hominy.main.api import (
 )
 from hominy.organization.api import create_organization
 from hominy.person.api import create_person, request_people, request_person
+from hominy.place.api import create_place
 from hominy.project.api import add_to_project, create_project, request_project
 from hominy.relationship.api import (
     create_relationship,
@@ -31,17 +34,26 @@ HX = {"HX-Request": "true"}
 
 
 @pytest.fixture
-def sample(session):
+def sample(session, project):
     """A person with an account, an email, an employer and a project."""
-    jd = create_person(session, name="jd", fullname="Jane Doe")
-    acme = create_organization(session, name="acme")
+    jd = create_person(session, project_uuids=[project], name="jd", fullname="Jane Doe")
+    acme = create_organization(session, project_uuids=[project], name="acme")
     github = create_platform(
-        session, name="GitHub", profile_url="https://github.com/{}"
+        session,
+        project_uuids=[project],
+        name="GitHub",
+        profile_url="https://github.com/{}",
     )
     account = create_account(
-        session, username="jdoe", platform_uuid=github["uuid"], person_uuid=jd["uuid"]
+        session,
+        project_uuids=[project],
+        username="jdoe",
+        platform_uuid=github["uuid"],
+        person_uuid=jd["uuid"],
     )
-    email = create_identifier(session, kind="email", value="jd@example.com")
+    email = create_identifier(
+        session, project_uuids=[project], kind="email", value="jd@example.com"
+    )
     uses = create_relationship(
         session, from_uuid=jd["uuid"], to_uuid=email["uuid"], kind="uses"
     )
@@ -71,25 +83,24 @@ def sample(session):
 #
 
 
-def test_request_graph(session, sample):
+def test_request_graph(session, sample, project):
     jd = sample["jd"]["uuid"]
     graph = request_graph(session, jd)
     nodes = {n["uuid"]: n for n in graph["nodes"]}
     assert graph["center"] == jd
+    assert graph["project"] == project  # jd's first project
     assert nodes[jd]["depth"] == 0
     assert set(nodes) == {
         jd,
         sample["acme"]["uuid"],
         sample["email"]["uuid"],
         sample["account"]["uuid"],
-        sample["case"]["uuid"],
     }
     edges = {(e["source"], e["kind"], e["target"]): e for e in graph["edges"]}
     assert (
         edges[(jd, "uses", sample["email"]["uuid"])]["uuid"] == sample["uses"]["uuid"]
     )
     assert edges[(jd, "has_account", sample["account"]["uuid"])]["uuid"] is None
-    assert (sample["case"]["uuid"], "includes", jd) in edges
     assert not graph["truncated"]
 
     # Two steps out reaches the account's platform and username.
@@ -98,6 +109,24 @@ def test_request_graph(session, sample):
     }
     assert deeper[sample["github"]["uuid"]] == 2
     assert deeper[sample["account"]["uuid"]] == 1
+
+
+def test_graph_stays_in_one_project(session, sample, project):
+    jd, case = sample["jd"]["uuid"], sample["case"]["uuid"]
+    # Only jd is in "case 1", so its graph there is just jd.
+    graph = request_graph(session, jd, project_uuid=case)
+    assert [n["uuid"] for n in graph["nodes"]] == [jd]
+    assert graph["project"] == case
+    # A project's graph is all of its members; the project isn't a node.
+    whole = request_graph(session, project)
+    assert whole["center"] == whole["project"] == project
+    assert {n["uuid"] for n in whole["nodes"]} == set(
+        request_project(session, project)["element_uuids"]
+    )
+    assert {n["depth"] for n in whole["nodes"]} == {0}
+    assert len(whole["edges"]) == 5  # 2 relationships, 3 account links
+    with pytest.raises(InvalidValueError):
+        request_graph(session, sample["acme"]["uuid"], project_uuid=case)
 
 
 def test_request_graph_limits(session, sample):
@@ -128,7 +157,10 @@ def test_graph_api(client, session, sample):
     url = f"/api/elements/{sample['jd']['uuid']}/graph?depth=2"
     body = client.get(url).json()
     assert body["center"] == str(sample["jd"]["uuid"])
-    assert len(body["nodes"]) == 7
+    assert len(body["nodes"]) == 6
+    assert body["project"] is not None
+    url = f"/api/elements/{sample['jd']['uuid']}/graph?project={sample['case']['uuid']}"
+    assert len(client.get(url).json()["nodes"]) == 1
     assert (
         client.get(
             "/api/elements/00000000-0000-0000-0000-000000000000/graph"
@@ -168,8 +200,8 @@ def test_library_pages(client, sample, t):
     assert t.label_plural in page.text
 
 
-def test_library_shows_and_filters(client, session, sample):
-    create_person(session, name="bob")
+def test_library_shows_and_filters(client, session, sample, project):
+    create_person(session, project_uuids=[project], name="bob")
     page = client.get("/people")
     assert ">jd<" in page.text and ">bob<" in page.text
     assert "Jane Doe" in page.text
@@ -186,9 +218,9 @@ def test_library_shows_and_filters(client, session, sample):
     assert "jd@example.com" in identifiers and "jdoe" not in identifiers
 
 
-def test_library_pages_through(client, session):
+def test_library_pages_through(client, session, project):
     for i in range(55):
-        create_person(session, name=f"p{i:02d}")
+        create_person(session, project_uuids=[project], name=f"p{i:02d}")
     first = client.get("/people").text
     assert ">p49<" in first and ">p50<" not in first
     assert "offset=50" in first
@@ -197,11 +229,11 @@ def test_library_pages_through(client, session):
 
 
 @pytest.mark.parametrize("t", TYPES, ids=lambda t: t.plural)
-def test_detail_and_edit_pages(client, session, sample, t):
+def test_detail_and_edit_pages(client, session, sample, t, project):
     uuid = (
         t.request_many(session, limit=1)[0]["uuid"]
         if t.request_many(session, limit=1)
-        else t.create(session, name="x")["uuid"]
+        else t.create(session, name="x", project_uuids=[project])["uuid"]
     )
     for path in [f"/{t.plural}/{uuid}", f"/{t.plural}/{uuid}/edit"]:
         page = client.get(path)
@@ -256,10 +288,19 @@ def test_pick(client, sample):
 #
 
 
-def test_create_person(client, session):
+def test_create_person(client, session, project):
+    # With one project, the form puts new elements in it.
+    form = client.get("/people/new").text
+    assert f'name="project_uuids" value="{project}"' in form
     response = client.post(
         "/people/new",
-        data={"name": "bob", "fullname": "Bob Roe", "sex": "", "url": ""},
+        data={
+            "name": "bob",
+            "fullname": "Bob Roe",
+            "sex": "",
+            "url": "",
+            "project_uuids": str(project),
+        },
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -267,10 +308,42 @@ def test_create_person(client, session):
     assert response.headers["location"] == f"/people/{bob['uuid']}"
     assert bob["fullname"] == "Bob Roe"
     assert bob["sex"] is None
+    assert bob["project_uuids"] == [project]
 
 
-def test_create_with_htmx_redirects(client, session):
-    response = client.post("/places/new", data={"name": "home"}, headers=HX)
+def test_create_needs_a_project(client, session, project):
+    other = create_project(session, name="other")["uuid"]
+    # With several projects, a page asks which one first.
+    chooser = client.get("/people/new").text
+    assert f"/people/new?project={other}" in chooser
+    assert "<form" not in chooser.split("<main", 1)[-1]
+    form = client.get(f"/people/new?project={other}").text
+    assert f'name="project_uuids" value="{other}"' in form
+    # Without a project the CRUD layer refuses it.
+    response = client.post("/people/new", data={"name": "nobody"})
+    assert "in any project" in response.text
+    assert request_people(session, q="nobody") == []
+
+
+def test_create_with_no_projects(client):
+    page = client.get("/people/new").text
+    assert "there aren't any yet" in page and 'href="/projects/new"' in page
+
+
+def test_form_choices_are_limited_to_the_project(client, session, sample):
+    case = sample["case"]["uuid"]
+    form = client.get(f"/accounts/new?project={case}").text
+    assert str(sample["github"]["uuid"]) not in form  # in another project
+    assert str(sample["jd"]["uuid"]) in form
+    picks = client.get(f"/pick?field=x&q=a&projects={case}").text
+    assert ">jd<" not in picks or "acme" not in picks
+    assert "acme" not in picks
+
+
+def test_create_with_htmx_redirects(client, session, project):
+    response = client.post(
+        "/places/new", data={"name": "home", "project_uuids": str(project)}, headers=HX
+    )
     assert response.status_code == 204
     assert response.headers["HX-Redirect"].startswith("/places/")
 
@@ -286,10 +359,11 @@ def test_create_errors_rerender_form(client, session):
     assert 'value="north"' in response.text  # input kept
 
 
-def test_create_account_with_username(client, session, sample):
+def test_create_account_with_username(client, session, sample, project):
     response = client.post(
         "/accounts/new",
         data={
+            "project_uuids": str(project),
             "username": "@jd2",
             "platform_uuid": str(sample["github"]["uuid"]),
             "person_uuid": str(sample["jd"]["uuid"]),
@@ -346,16 +420,20 @@ def test_delete(client, session, sample):
 #
 
 
-def test_add_linked_dialog(client, session, sample):
+def test_add_linked_dialog(client, session, sample, project):
     jd = sample["jd"]["uuid"]
     dialog = client.get(f"/people/new?link={jd}", headers=HX).text
     assert "<html" not in dialog
     assert f'name="link_uuid" value="{jd}"' in dialog
     assert 'value="knows"' in dialog
+    # jd's two projects are the choices.
+    assert '<select id="d-project" name="project_uuids"' in dialog
+    assert str(sample["case"]["uuid"]) in dialog
 
     response = client.post(
         "/people/new",
         data={
+            "project_uuids": str(project),
             "name": "bob",
             "link_uuid": str(jd),
             "link_kind": "sibling of",
@@ -373,13 +451,18 @@ def test_add_linked_dialog(client, session, sample):
     )
 
 
-def test_add_linked_uses_direct_reference(client, session, sample):
+def test_add_linked_uses_direct_reference(client, session, sample, project):
     jd = sample["jd"]["uuid"]
     dialog = client.get(f"/accounts/new?link={jd}", headers=HX).text
     assert re.search(rf'<option value="{jd}" selected>', dialog)
     client.post(
         "/accounts/new",
-        data={"username": "jd_x", "person_uuid": str(jd), "link_uuid": str(jd)},
+        data={
+            "username": "jd_x",
+            "person_uuid": str(jd),
+            "link_uuid": str(jd),
+            "project_uuids": str(project),
+        },
         headers=HX,
     )
     accounts = request_person(session, jd)["account_uuids"]
@@ -394,6 +477,8 @@ def test_add_linked_to_project(client, session, sample):
     )
     assert response.headers["HX-Redirect"] == f"/projects/{case}"
     assert len(request_project(session, case)["element_uuids"]) == 2
+    dialog = client.get(f"/places/new?link={case}", headers=HX).text
+    assert f'name="project_uuids" value="{case}"' in dialog
 
 
 def test_add_linked_error_stays_in_dialog(client, sample):
@@ -432,9 +517,9 @@ def test_notes_section(client, session, sample):
     assert response.headers["location"] == f"/people/{jd}"
 
 
-def test_sources_section(client, session, sample):
+def test_sources_section(client, session, sample, project):
     uses = sample["uses"]["uuid"]
-    datafile = create_datafile(session, name="shot.png")
+    datafile = create_datafile(session, project_uuids=[project], name="shot.png")
     section = client.post(
         f"/elements/{uses}/sources",
         data={
@@ -478,15 +563,22 @@ def test_relationships_section(client, session, sample):
     assert request_relationships(session, kind="founded") == []
 
 
-def test_projects_section(client, session, sample):
+def test_projects_section(client, session, sample, project):
     acme, case = sample["acme"]["uuid"], sample["case"]["uuid"]
     section = client.post(
         f"/elements/{acme}/projects", data={"project_uuid": str(case)}, headers=HX
     ).text
     assert "case 1" in section
-    assert request_element(session, acme)["project_uuids"] == [case]
+    assert request_element(session, acme)["project_uuids"] == [project, case]
     client.post(f"/elements/{acme}/projects/{case}/delete", headers=HX)
-    assert request_element(session, acme)["project_uuids"] == []
+    assert request_element(session, acme)["project_uuids"] == [project]
+    # It can't leave its only project: no remove button, and the route refuses.
+    section = client.post(
+        f"/elements/{acme}/projects/{project}/delete", headers=HX
+    ).text
+    assert 'role="alert"' in section and "in any project" in section
+    assert "Remove from" not in section
+    assert request_element(session, acme)["project_uuids"] == [project]
 
 
 def test_project_members(client, session, sample):
@@ -501,10 +593,26 @@ def test_project_members(client, session, sample):
     assert acme in request_project(session, case)["element_uuids"]
     client.post(f"/projects/{case}/members/{acme}/delete", headers=HX)
     assert acme not in request_project(session, case)["element_uuids"]
+    assert request_element(session, acme)  # still in the test project
+
+    # Removing a member from its only project deletes it (after a confirm).
+    lone = create_place(session, name="lone", project_uuids=[case])["uuid"]
+    page = client.get(f"/projects/{case}").text
+    assert "only in this project, so removing it deletes it" in page
+    client.post(f"/projects/{case}/members/{lone}/delete", headers=HX)
+    with pytest.raises(NotFoundError):
+        request_element(session, lone)
+
+    # A project with members can't be deleted.
+    page = client.post(f"/projects/{case}/delete").text
+    assert 'role="alert"' in page and "still has" in page
+    assert request_project(session, case)
 
 
-def test_datafile_links(client, session, sample):
-    datafile = create_datafile(session, name="shot.png")["uuid"]
+def test_datafile_links(client, session, sample, project):
+    datafile = create_datafile(session, project_uuids=[project], name="shot.png")[
+        "uuid"
+    ]
     jd = sample["jd"]["uuid"]
     client.post(
         f"/datafiles/{datafile}/members", data={"member_uuid": str(jd)}, headers=HX
