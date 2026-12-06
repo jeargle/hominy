@@ -481,11 +481,12 @@ def request_graph(
     "edges": [...], "truncated": bool}``. Each node has ``uuid``, ``type``,
     ``name`` and ``depth`` (steps from the center; 0 for every member of a
     project graph); each edge has ``source`` and ``target`` (UUIDs),
+    ``undirected`` (a relationship whose kind has no direction),
     ``kind``, and ``uuid`` (the Relationship's, or None for a direct link).
     Expansion stops once ``max_nodes`` is reached.
     """
     from hominy.project.models import Project, project_element
-    from hominy.relationship.models import Relationship
+    from hominy.relationship.models import Relationship, is_undirected
 
     center = get_element(session, Element, uuid)
     if isinstance(center, Relationship):
@@ -570,6 +571,7 @@ def request_graph(
                 "target": objs[b].uuid,
                 "kind": kind,
                 "uuid": rel_uuids.get(rel_id),
+                "undirected": rel_id is not None and is_undirected(kind),
             }
             for a, b, kind, rel_id in edges.values()
         ],

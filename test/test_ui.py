@@ -643,3 +643,16 @@ def test_form_fields_are_unique(client):
         names = re.findall(r'<(?:input|select|textarea)[^>]* name="([^"]+)"', form)
         names = [n for n in names if n != "q"]  # picker search boxes
         assert len(names) == len(set(names)), (t.plural, names)
+
+
+def test_undirected_relationship_display(client, session, sample, project):
+    jd = sample["jd"]["uuid"]
+    pat = create_person(session, project_uuids=[project], name="pat")
+    create_relationship(session, from_uuid=pat["uuid"], to_uuid=jd, kind="partner_of")
+    # Seen from jd (the "to" end) it still reads "this partner_of pat".
+    page = client.get(f"/people/{jd}").text
+    row = page.split("partner_of", 1)
+    assert row[0].rsplit("<tr>", 1)[1].count("this") == 1
+    assert ">pat<" in row[1].split("</tr>", 1)[0]
+    edges = client.get(f"/api/elements/{jd}/graph").json()["edges"]
+    assert any(e["kind"] == "partner_of" and e["undirected"] for e in edges)

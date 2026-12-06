@@ -24,6 +24,7 @@ from hominy.main.api import (
     find_project_rule_violations,
     get_element,
     request_elements,
+    request_graph,
     request_sources,
     update_source,
 )
@@ -322,3 +323,26 @@ def test_search(session, project):
     assert names(identifier="jdoe") == ["Jane's Bakery", "jdoe99", "jdoe99"]
     assert names(identifier="jdoe", type="account") == [account["name"]]
     assert names(identifier="nobody") == []
+
+
+def test_undirected_kinds(session, project):
+    a = create_person(session, project_uuids=[project], name="a")
+    b = create_person(session, project_uuids=[project], name="b")
+    married = create_relationship(
+        session, from_uuid=a["uuid"], to_uuid=b["uuid"], kind="Married to"
+    )
+    parent = create_relationship(
+        session, from_uuid=a["uuid"], to_uuid=b["uuid"], kind="parent_of"
+    )
+    assert married["undirected"] and not parent["undirected"]
+    # It follows the kind.
+    assert (
+        update_relationship(session, married["uuid"], kind="manages")["undirected"]
+        is False
+    )
+    assert update_relationship(session, parent["uuid"], kind="sibling_of")["undirected"]
+    edges = request_graph(session, a["uuid"])["edges"]
+    assert {e["kind"]: e["undirected"] for e in edges} == {
+        "manages": False,
+        "sibling_of": True,
+    }

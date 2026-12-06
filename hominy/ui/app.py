@@ -132,7 +132,8 @@ def relationships_context(session: Session, uuid: UUID) -> dict:
         rows.append(
             {
                 "rel": rel,
-                "outgoing": outgoing,
+                # Undirected: always read "this kind other".
+                "outgoing": outgoing or rel["undirected"],
                 "other_uuid": rel["to_uuid"] if outgoing else rel["from_uuid"],
             }
         )

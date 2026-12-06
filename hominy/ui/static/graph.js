@@ -113,7 +113,7 @@
         const t = e.target.uuid || e.target;
         if (s !== node.uuid && t !== node.uuid) return null;
         const other = byId.get(s === node.uuid ? t : s);
-        const arrow = s === node.uuid ? "→" : "←";
+        const arrow = e.undirected ? "↔" : s === node.uuid ? "→" : "←";
         return other
           ? `<li>${arrow} <span class="kind">${esc(e.kind)}</span> ` +
               `<a href="#" data-select="${other.uuid}">${esc(nameOf(other))}</a></li>`
@@ -207,7 +207,8 @@
       .data(edges)
       .join("g")
       .attr("class", (d) => "edge" + (d.uuid ? " is-relationship" : ""));
-    link.append("line").attr("marker-end", "url(#arrow)");
+    // Undirected relationships (married_to, sibling_of...) get no arrowhead.
+    link.append("line").attr("marker-end", (d) => (d.undirected ? null : "url(#arrow)"));
     // Wide transparent line: an easier target than the 1.5px stroke.
     link.append("line").attr("class", "hit");
     link.append("text").text((d) => d.kind.replaceAll("_", " "));
