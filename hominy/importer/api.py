@@ -307,3 +307,173 @@ def import_sherlock(
     for item in found:
         run.add(item)
     return run.finish()
+
+
+#
+# Data sets (hominy's own JSON format, used for the example data)
+#
+
+#: Element types a data set can hold, in an order where every reference
+#: points to something already created.
+DATASET_TYPES = (
+    "place",
+    "webpage",
+    "organization",
+    "platform",
+    "identifier",
+    "person",
+    "account",
+    "datafile",
+)
+#: Fields that name another element of the data set by its key.
+DATASET_REFS = ("webpage", "user_webpage", "organization", "platform", "person")
+#: Types matched to an existing record with the same name instead of being
+#: created again (identifiers are matched by kind and value).
+DATASET_SHARED = ("place", "organization", "platform")
+
+
+def _dataset_creators() -> dict:
+    # Imported here: these packages build on hominy.main and the importer
+    # shouldn't make them load in a different order.
+    from hominy.datafile.api import create_datafile
+    from hominy.organization.api import create_organization, request_organizations
+    from hominy.person.api import create_person
+    from hominy.place.api import create_place, request_places
+    from hominy.webpage.api import (
+        create_account,
+        create_platform,
+        create_webpage,
+        request_platforms,
+    )
+
+    return {
+        "place": (create_place, request_places),
+        "webpage": (create_webpage, None),
+        "organization": (create_organization, request_organizations),
+        "platform": (create_platform, request_platforms),
+        "person": (create_person, None),
+        "account": (create_account, None),
+        "datafile": (create_datafile, None),
+    }
+
+
+def _with_time(source: dict) -> dict:
+    source = dict(source)
+    when = source.get("retrieved_at")
+    if isinstance(when, str):
+        parsed = datetime.fromisoformat(when)
+        source["retrieved_at"] = parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    return source
+
+
+def import_dataset(session: Session, data: dict | str | bytes) -> dict:
+    """Load a data set: a Project and the elements and relationships in it.
+
+    ``data`` is a dict, or JSON text, shaped like::
+
+        {
+          "project": {"name": "Example: ...", "description": "..."},
+          "elements": {
+            "ruth": {"type": "person", "name": "Ruth", "sex": "f",
+                     "notes": ["..."], "sources": [{"url": "...", ...}]},
+            "pgh": {"type": "place", "name": "Pittsburgh, PA", "city": ...},
+            "acct": {"type": "account", "username": "ruthb",
+                     "platform": "reddit", "person": "ruth"},
+            ...
+          },
+          "relationships": [
+            {"from": "ruth", "kind": "lived_in", "to": "pgh",
+             "start_date": "1955-06-01", "notes": [...], "sources": [...]}
+          ]
+        }
+
+    Element keys are only used inside the file. Each element takes the fields
+    of its type's ``*In`` schema, with references (``person``, ``platform``,
+    ``organization``, ``webpage``, ``user_webpage``) given as keys. Places,
+    organizations and platforms with the same name as an existing one, and
+    identifiers that already exist, are reused rather than duplicated.
+    Every element (not the relationships) joins the project. A project with
+    the same name raises ``DuplicateError``: the data set is already loaded.
+
+    Returns ``{"project_uuid": ..., "elements": {key: uuid},
+    "relationships": count}``.
+    """
+    from hominy.identifier.api import create_identifier, lookup_identifier
+    from hominy.project.api import add_to_project, create_project, request_projects
+    from hominy.relationship.api import create_relationship
+
+    if isinstance(data, str | bytes):
+        data = json.loads(data)
+    project_values = dict(data["project"])
+    name = project_values["name"]
+    if any(p["name"] == name for p in request_projects(session, q=name, limit=1000)):
+        raise base.DuplicateError(f"project {name!r} already exists")
+
+    creators = _dataset_creators()
+    elements: dict[str, dict] = data.get("elements", {})
+    unknown = {v.get("type") for v in elements.values()} - set(DATASET_TYPES)
+    if unknown:
+        raise base.InvalidValueError(f"unknown element types: {sorted(unknown)}")
+    uuids: dict[str, UUID] = {}
+
+    def ref(key: str, field_name: str) -> UUID:
+        if key not in uuids:
+            raise base.InvalidReferenceError(f"{field_name}: no element {key!r}")
+        return uuids[key]
+
+    def annotate(uuid: UUID, values: dict) -> None:
+        for text in values.get("notes", []):
+            base.create_note(session, uuid, text)
+        for source in values.get("sources", []):
+            base.create_source(session, uuid, **_with_time(source))
+
+    for type_ in DATASET_TYPES:
+        for key, spec in elements.items():
+            if spec["type"] != type_:
+                continue
+            values = {
+                k: v for k, v in spec.items() if k not in ("type", "notes", "sources")
+            }
+            for field_name in DATASET_REFS:
+                if field_name in values:
+                    values[f"{field_name}_uuid"] = ref(values.pop(field_name), key)
+            if type_ == "identifier":
+                existing = lookup_identifier(session, values["kind"], values["value"])
+                uuid = (
+                    existing.uuid
+                    if existing is not None
+                    else create_identifier(session, **values)["uuid"]
+                )
+            else:
+                create, request_many = creators[type_]
+                match = None
+                if type_ in DATASET_SHARED and request_many is not None:
+                    match = next(
+                        (
+                            r
+                            for r in request_many(session, q=values["name"], limit=100)
+                            if r["name"].lower() == values["name"].lower()
+                        ),
+                        None,
+                    )
+                uuid = match["uuid"] if match else create(session, **values)["uuid"]
+            uuids[key] = uuid
+            annotate(uuid, spec)
+
+    count = 0
+    for spec in data.get("relationships", []):
+        values = {
+            k: v for k, v in spec.items() if k not in ("from", "to", "notes", "sources")
+        }
+        rel = create_relationship(
+            session,
+            from_uuid=ref(spec["from"], "relationship from"),
+            to_uuid=ref(spec["to"], "relationship to"),
+            **values,
+        )
+        annotate(rel["uuid"], spec)
+        count += 1
+
+    project = create_project(session, **project_values)
+    add_to_project(session, project["uuid"], *dict.fromkeys(uuids.values()))
+    return {"project_uuid": project["uuid"], "elements": uuids, "relationships": count}

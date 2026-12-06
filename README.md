@@ -33,6 +33,7 @@ Then, from the repository root:
 uv sync                        # creates .venv and installs Python 3.12 if needed
 uv run alembic upgrade head    # creates/updates ./hominy.db
 uv run hominy-seed             # optional: load a few sample records
+uv run hominy-example all      # optional: load the example networks
 uv run uvicorn hominy.main.app:app --reload
 ```
 
@@ -281,6 +282,7 @@ hominy/
   importer/      Sherlock and Maigret import (api.py, app.py; no models)
   ui/            web interface: app.py (page routes), types.py, forms.py,
                  templates/, static/ (CSS, graph.js, vendored HTMX and d3)
+examples/        example data sets (fictional networks), see examples/README.md
 migrations/      Alembic migrations
 test/            pytest suite
 ```
