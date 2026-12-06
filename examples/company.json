@@ -1,0 +1,101 @@
+{
+  "project": {
+    "name": "Example: Larkspur Analytics",
+    "description": "Fictional small consultancy and the people who worked there: founders, managers, people leaving for other employers and cities, an investor, a university, and friendships that outlast the jobs. For working out work and place views over time."
+  },
+  "elements": {
+    "denver": {"type": "place", "name": "Denver, CO", "city": "Denver", "state": "CO", "country": "USA", "latitude": 39.74, "longitude": -104.99},
+    "boulder": {"type": "place", "name": "Boulder, CO", "city": "Boulder", "state": "CO", "country": "USA", "latitude": 40.01, "longitude": -105.27},
+    "chicago": {"type": "place", "name": "Chicago, IL", "city": "Chicago", "state": "IL", "country": "USA", "latitude": 41.88, "longitude": -87.63},
+    "austin": {"type": "place", "name": "Austin, TX", "city": "Austin", "state": "TX", "country": "USA", "latitude": 30.27, "longitude": -97.74},
+    "minneapolis": {"type": "place", "name": "Minneapolis, MN", "city": "Minneapolis", "state": "MN", "country": "USA", "latitude": 44.98, "longitude": -93.27},
+    "larkspur_office": {"type": "place", "name": "Larkspur office, RiNo", "street": "Blake Street", "street_number": "2900", "unit": "Suite 210", "city": "Denver", "state": "CO", "country": "USA"},
+
+    "larkspur_site": {"type": "webpage", "name": "Larkspur Analytics website", "url": "https://larkspur-analytics.example.com"},
+    "larkspur": {"type": "organization", "name": "Larkspur Analytics (example)", "webpage": "larkspur_site", "description": "Fictional data consultancy, founded 2014."},
+    "brightwater": {"type": "organization", "name": "Brightwater Health (example)", "description": "Fictional hospital network."},
+    "fieldline": {"type": "organization", "name": "Fieldline Software (example)", "description": "Fictional SaaS company."},
+    "frontrange": {"type": "organization", "name": "Front Range Ventures (example)", "description": "Fictional seed fund."},
+    "cu_boulder": {"type": "organization", "name": "University of Colorado Boulder", "url": "https://www.colorado.edu"},
+    "denver_data_meetup": {"type": "organization", "name": "Denver Data Meetup (example)", "description": "Fictional monthly meetup."},
+
+    "linkedin": {"type": "platform", "name": "LinkedIn", "url": "https://www.linkedin.com", "profile_url": "https://www.linkedin.com/in/{}"},
+
+    "priya": {"type": "person", "name": "Priya Natarajan", "sex": "f", "description": "Co-founder and CEO of Larkspur."},
+    "owen": {"type": "person", "name": "Owen Castellano", "sex": "m", "description": "Co-founder and CTO of Larkspur."},
+    "jamal": {"type": "person", "name": "Jamal Price", "sex": "m", "description": "Engineer at Larkspur since 2015."},
+    "hannah": {"type": "person", "name": "Hannah Liu", "sex": "f", "description": "Data scientist; left Larkspur for Brightwater Health in 2021."},
+    "rosa": {"type": "person", "name": "Rosa Delgado", "sex": "f", "description": "Sales lead; left for Fieldline Software in Austin."},
+    "ben": {"type": "person", "name": "Ben Adler", "sex": "m", "description": "Intern, then analyst; remote from Minneapolis since 2022."},
+    "keiko": {"type": "person", "name": "Keiko Tanaka", "sex": "f", "description": "Director of analytics at Brightwater Health."},
+    "tom": {"type": "person", "name": "Tom Reilly", "sex": "m", "description": "Partner at Front Range Ventures; Larkspur board member."},
+    "elena": {"type": "person", "name": "Elena Castellano", "sex": "f", "description": "Owen's wife; not in the industry."},
+
+    "priya_linkedin": {"type": "account", "username": "priya-natarajan-larkspur", "platform": "linkedin", "person": "priya"},
+    "hannah_linkedin": {"type": "account", "username": "hannahliu-data", "platform": "linkedin", "person": "hannah",
+      "sources": [{"url": "https://www.linkedin.com/in/hannahliu-data", "retrieved_at": "2026-09-14T15:00:00Z", "confidence": 0.9, "description": "Work history used for the employment dates."}]},
+    "rosa_linkedin": {"type": "account", "username": "rosadelgado", "platform": "linkedin", "person": "rosa"},
+    "priya_email": {"type": "identifier", "kind": "email", "value": "priya@larkspur-analytics.example.com"},
+    "owen_email": {"type": "identifier", "kind": "email", "value": "owen@larkspur-analytics.example.com"}
+  },
+  "relationships": [
+    {"from": "larkspur", "kind": "located_in", "to": "larkspur_office", "start_date": "2016-02-01"},
+    {"from": "larkspur_office", "kind": "located_in", "to": "denver"},
+    {"from": "larkspur", "kind": "located_in", "to": "boulder", "start_date": "2014-05-01", "end_date": "2016-02-01", "description": "First office, above a bike shop."},
+    {"from": "brightwater", "kind": "located_in", "to": "chicago"},
+    {"from": "fieldline", "kind": "located_in", "to": "austin"},
+    {"from": "frontrange", "kind": "located_in", "to": "boulder"},
+    {"from": "cu_boulder", "kind": "located_in", "to": "boulder"},
+    {"from": "denver_data_meetup", "kind": "located_in", "to": "denver"},
+
+    {"from": "priya", "kind": "founded", "to": "larkspur", "start_date": "2014-05-01"},
+    {"from": "owen", "kind": "founded", "to": "larkspur", "start_date": "2014-05-01"},
+    {"from": "frontrange", "kind": "invested_in", "to": "larkspur", "start_date": "2015-09-01", "description": "Seed round."},
+    {"from": "tom", "kind": "works_for", "to": "frontrange", "start_date": "2011-01-01", "description": "Partner."},
+    {"from": "tom", "kind": "board_member_of", "to": "larkspur", "start_date": "2015-09-01"},
+
+    {"from": "priya", "kind": "works_for", "to": "larkspur", "start_date": "2014-05-01", "description": "CEO."},
+    {"from": "owen", "kind": "works_for", "to": "larkspur", "start_date": "2014-05-01", "description": "CTO."},
+    {"from": "jamal", "kind": "works_for", "to": "larkspur", "start_date": "2015-03-01", "description": "Software engineer, senior engineer from 2019."},
+    {"from": "hannah", "kind": "works_for", "to": "larkspur", "start_date": "2016-06-01", "end_date": "2021-04-30", "description": "Data scientist."},
+    {"from": "hannah", "kind": "works_for", "to": "brightwater", "start_date": "2021-06-01", "description": "Senior data scientist."},
+    {"from": "rosa", "kind": "works_for", "to": "larkspur", "start_date": "2017-01-09", "end_date": "2020-02-28", "description": "Sales lead."},
+    {"from": "rosa", "kind": "works_for", "to": "fieldline", "start_date": "2020-04-01", "description": "Account executive."},
+    {"from": "ben", "kind": "works_for", "to": "larkspur", "start_date": "2019-06-01", "end_date": "2019-08-31", "description": "Summer intern."},
+    {"from": "ben", "kind": "works_for", "to": "larkspur", "start_date": "2020-07-01", "description": "Analyst; fully remote from 2022."},
+    {"from": "keiko", "kind": "works_for", "to": "brightwater", "start_date": "2012-01-01"},
+
+    {"from": "owen", "kind": "manages", "to": "jamal", "start_date": "2015-03-01"},
+    {"from": "owen", "kind": "manages", "to": "hannah", "start_date": "2016-06-01", "end_date": "2021-04-30"},
+    {"from": "priya", "kind": "manages", "to": "rosa", "start_date": "2017-01-09", "end_date": "2020-02-28"},
+    {"from": "jamal", "kind": "manages", "to": "ben", "start_date": "2020-07-01"},
+    {"from": "keiko", "kind": "manages", "to": "hannah", "start_date": "2021-06-01"},
+
+    {"from": "priya", "kind": "studied_at", "to": "cu_boulder", "start_date": "2006-08-01", "end_date": "2012-05-01", "description": "BS, then MS in applied math."},
+    {"from": "owen", "kind": "studied_at", "to": "cu_boulder", "start_date": "2007-08-01", "end_date": "2011-05-01"},
+    {"from": "ben", "kind": "studied_at", "to": "cu_boulder", "start_date": "2016-08-01", "end_date": "2020-05-01"},
+
+    {"from": "priya", "kind": "lived_in", "to": "boulder", "start_date": "2006-08-01", "end_date": "2016-01-01"},
+    {"from": "priya", "kind": "lived_in", "to": "denver", "start_date": "2016-01-01"},
+    {"from": "owen", "kind": "lived_in", "to": "denver"},
+    {"from": "jamal", "kind": "lived_in", "to": "denver"},
+    {"from": "hannah", "kind": "lived_in", "to": "denver", "start_date": "2016-05-01", "end_date": "2021-05-15"},
+    {"from": "hannah", "kind": "lived_in", "to": "chicago", "start_date": "2021-05-15"},
+    {"from": "rosa", "kind": "lived_in", "to": "denver", "start_date": "2016-10-01", "end_date": "2020-03-15"},
+    {"from": "rosa", "kind": "lived_in", "to": "austin", "start_date": "2020-03-15"},
+    {"from": "ben", "kind": "lived_in", "to": "boulder", "start_date": "2016-08-01", "end_date": "2022-01-01"},
+    {"from": "ben", "kind": "lived_in", "to": "minneapolis", "start_date": "2022-01-01"},
+    {"from": "keiko", "kind": "lived_in", "to": "chicago"},
+    {"from": "tom", "kind": "lived_in", "to": "boulder"},
+
+    {"from": "owen", "kind": "married_to", "to": "elena", "start_date": "2013-09-14"},
+    {"from": "hannah", "kind": "friend_of", "to": "rosa", "description": "Close friends since Larkspur; Hannah visited Austin in 2023."},
+    {"from": "jamal", "kind": "friend_of", "to": "owen"},
+    {"from": "hannah", "kind": "member_of", "to": "denver_data_meetup", "start_date": "2016-09-01", "end_date": "2021-05-01", "description": "Co-organizer."},
+    {"from": "jamal", "kind": "member_of", "to": "denver_data_meetup", "start_date": "2016-09-01"},
+    {"from": "keiko", "kind": "knows", "to": "hannah", "start_date": "2019-10-01", "description": "Met at a conference before hiring her."},
+
+    {"from": "priya", "kind": "uses", "to": "priya_email"},
+    {"from": "owen", "kind": "uses", "to": "owen_email"}
+  ]
+}

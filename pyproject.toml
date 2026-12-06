@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 hominy-seed = "hominy.main.seed:main"
+hominy-example = "hominy.importer.examples:main"
 
 [dependency-groups]
 dev = [
