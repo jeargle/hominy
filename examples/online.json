@@ -1,0 +1,95 @@
+{
+  "project": {
+    "name": "Example: Tess Moreland online",
+    "description": "Fictional maker with several accounts on the same platforms, her own blog, YouTube channel and newsletter, a small business, a household email shared with her partner, and contacts known only by their accounts. For working out how accounts, platforms and webpages are shown. Usernames are invented; any match with a real account is coincidence."
+  },
+  "elements": {
+    "portland": {"type": "place", "name": "Portland, OR", "city": "Portland", "state": "OR", "country": "USA", "latitude": 45.52, "longitude": -122.68},
+    "boise": {"type": "place", "name": "Boise, ID", "city": "Boise", "state": "ID", "country": "USA", "latitude": 43.62, "longitude": -116.2},
+
+    "reddit": {"type": "platform", "name": "reddit", "url": "https://www.reddit.com", "profile_url": "https://www.reddit.com/user/{}"},
+    "x": {"type": "platform", "name": "X", "url": "https://x.com", "profile_url": "https://x.com/{}"},
+    "instagram": {"type": "platform", "name": "Instagram", "url": "https://www.instagram.com", "profile_url": "https://www.instagram.com/{}"},
+    "youtube": {"type": "platform", "name": "YouTube", "url": "https://www.youtube.com", "profile_url": "https://www.youtube.com/@{}"},
+    "tiktok": {"type": "platform", "name": "TikTok", "url": "https://www.tiktok.com", "profile_url": "https://www.tiktok.com/@{}"},
+    "substack": {"type": "platform", "name": "Substack", "url": "https://substack.com", "profile_url": "https://{}.substack.com"},
+    "github": {"type": "platform", "name": "GitHub", "url": "https://github.com", "profile_url": "https://github.com/{}"},
+
+    "blog": {"type": "webpage", "name": "Tess Makes Things (blog)", "url": "https://tessmakes.example.com", "description": "Personal blog: build logs and tool reviews."},
+    "shop_site": {"type": "webpage", "name": "Moreland Woodworks shop", "url": "https://shop.morelandwoodworks.example"},
+    "podcast_page": {"type": "webpage", "name": "Sawdust & Coffee podcast, episode 41", "url": "https://sawdustcoffee.example.net/episodes/41", "description": "Interview with Tess."},
+
+    "woodworks": {"type": "organization", "name": "Moreland Woodworks LLC (example)", "webpage": "shop_site", "description": "Fictional one-person furniture business."},
+    "maker_guild": {"type": "organization", "name": "Rose City Makers Guild (example)", "description": "Fictional makerspace co-op."},
+
+    "email_personal": {"type": "identifier", "kind": "email", "value": "tess.moreland@example.com"},
+    "email_business": {"type": "identifier", "kind": "email", "value": "hello@morelandwoodworks.example"},
+    "email_household": {"type": "identifier", "kind": "email", "value": "moreland.ikeda@example.net", "description": "Shared household address."},
+    "phone": {"type": "identifier", "kind": "phone", "value": "+1 503-555-0142"},
+    "domain": {"type": "identifier", "kind": "domain", "value": "morelandwoodworks.example"},
+
+    "tess": {
+      "type": "person", "name": "Tess Moreland", "fullname": "Theresa Moreland", "sex": "f",
+      "description": "Furniture maker and YouTuber.",
+      "notes": ["Grew up in Boise; moved to Portland for art school."]
+    },
+    "daniel": {"type": "person", "name": "Daniel Ikeda", "sex": "m", "description": "Tess's partner."},
+    "marcus": {"type": "person", "name": "Marcus Bell", "sex": "m", "description": "Fellow maker; appears in her videos."},
+    "june": {"type": "person", "name": "June Albright", "sex": "f", "description": "Hosts the Sawdust & Coffee podcast."},
+
+    "tess_reddit_main": {"type": "account", "username": "tessmakes", "platform": "reddit", "person": "tess",
+      "sources": [{"url": "https://www.reddit.com/user/tessmakes", "retrieved_at": "2026-11-02T18:00:00Z", "confidence": 0.95, "description": "Links to her YouTube channel in the profile."}]},
+    "tess_reddit_hobby": {"type": "account", "username": "woodgrain_tess", "platform": "reddit", "person": "tess",
+      "sources": [{"url": "https://www.reddit.com/user/woodgrain_tess", "retrieved_at": "2026-11-02T18:10:00Z", "confidence": 0.8, "description": "Posts the same projects a day before the videos."}]},
+    "tess_reddit_throwaway": {"type": "account", "username": "throwaway_tm_2019", "platform": "reddit", "person": "tess",
+      "description": "Possible throwaway.",
+      "sources": [{"url": "https://www.reddit.com/user/throwaway_tm_2019", "retrieved_at": "2026-11-03T09:30:00Z", "confidence": 0.35, "description": "Same writing style and timezone; not confirmed."}]},
+    "tess_x": {"type": "account", "username": "tessmakes", "platform": "x", "person": "tess"},
+    "tess_instagram": {"type": "account", "username": "tessmakes.studio", "platform": "instagram", "person": "tess"},
+    "tess_youtube": {"type": "account", "name": "Tess Makes Things", "username": "tessmakesthings", "platform": "youtube", "person": "tess", "description": "Main channel, about 80k subscribers."},
+    "tess_tiktok": {"type": "account", "username": "tessmakes", "platform": "tiktok", "person": "tess"},
+    "tess_tiktok_shorts": {"type": "account", "username": "tessmakes_shorts", "platform": "tiktok", "person": "tess"},
+    "tess_substack": {"type": "account", "name": "Offcuts (newsletter)", "username": "offcuts", "platform": "substack", "person": "tess"},
+    "tess_github": {"type": "account", "username": "tmoreland", "platform": "github", "person": "tess", "description": "Jig designs and a cut-list calculator."},
+    "shop_instagram": {"type": "account", "username": "morelandwoodworks", "platform": "instagram", "organization": "woodworks"},
+
+    "daniel_reddit": {"type": "account", "username": "danikeda", "platform": "reddit", "person": "daniel"},
+    "daniel_github": {"type": "account", "username": "dikeda", "platform": "github", "person": "daniel"},
+    "marcus_youtube": {"type": "account", "username": "bellbuilds", "platform": "youtube", "person": "marcus"},
+    "marcus_instagram": {"type": "account", "username": "bellbuilds", "platform": "instagram", "person": "marcus"},
+    "sawdust_sam": {"type": "account", "username": "sawdust_sam", "platform": "reddit", "description": "Owner unknown. Frequent commenter on her posts."}
+  },
+  "relationships": [
+    {"from": "tess", "kind": "born_in", "to": "boise"},
+    {"from": "tess", "kind": "lived_in", "to": "boise", "end_date": "2011-08-15"},
+    {"from": "tess", "kind": "lived_in", "to": "portland", "start_date": "2011-08-15"},
+    {"from": "daniel", "kind": "lived_in", "to": "portland"},
+    {"from": "woodworks", "kind": "located_in", "to": "portland"},
+    {"from": "maker_guild", "kind": "located_in", "to": "portland"},
+
+    {"from": "tess", "kind": "partner_of", "to": "daniel", "start_date": "2016-04-01"},
+    {"from": "tess", "kind": "friend_of", "to": "marcus", "description": "Collaborate on videos."},
+    {"from": "tess", "kind": "knows", "to": "june"},
+    {"from": "tess", "kind": "owns", "to": "woodworks", "start_date": "2018-03-01"},
+    {"from": "tess", "kind": "member_of", "to": "maker_guild", "start_date": "2014-01-01"},
+    {"from": "marcus", "kind": "member_of", "to": "maker_guild"},
+
+    {"from": "tess", "kind": "uses", "to": "email_personal"},
+    {"from": "tess", "kind": "uses", "to": "email_household"},
+    {"from": "daniel", "kind": "uses", "to": "email_household",
+     "sources": [{"url": "https://pastebin.example.org/abc123", "retrieved_at": "2026-10-20T00:00:00Z", "confidence": 0.6, "description": "Appears in a leaked mailing list next to Daniel's name (fictional)."}]},
+    {"from": "tess", "kind": "uses", "to": "phone"},
+    {"from": "woodworks", "kind": "uses", "to": "email_business"},
+    {"from": "woodworks", "kind": "uses", "to": "domain"},
+
+    {"from": "tess", "kind": "owns", "to": "blog"},
+    {"from": "tess_youtube", "kind": "links_to", "to": "blog", "description": "Channel About page links to the blog."},
+    {"from": "tess_youtube", "kind": "links_to", "to": "shop_site"},
+    {"from": "tess", "kind": "mentioned_in", "to": "podcast_page"},
+    {"from": "june", "kind": "owns", "to": "podcast_page"},
+
+    {"from": "sawdust_sam", "kind": "interacts_with", "to": "tess_reddit_main", "description": "Replies to most of her posts since 2022."},
+    {"from": "sawdust_sam", "kind": "interacts_with", "to": "tess_reddit_hobby"},
+    {"from": "marcus_youtube", "kind": "interacts_with", "to": "tess_youtube", "description": "Collab videos."}
+  ]
+}

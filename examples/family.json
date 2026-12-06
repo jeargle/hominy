@@ -1,0 +1,111 @@
+{
+  "project": {
+    "name": "Example: the Brennan family",
+    "description": "Fictional four-generation family: marriages, a divorce and remarriage, a long-term partner, in-laws, where everyone lived, and a parish. For working out family-tree and place views."
+  },
+  "elements": {
+    "pittsburgh": {"type": "place", "name": "Pittsburgh, PA", "city": "Pittsburgh", "state": "PA", "country": "USA", "latitude": 40.44, "longitude": -79.99},
+    "tucson": {"type": "place", "name": "Tucson, AZ", "city": "Tucson", "state": "AZ", "country": "USA", "latitude": 32.22, "longitude": -110.97},
+    "columbus": {"type": "place", "name": "Columbus, OH", "city": "Columbus", "state": "OH", "country": "USA", "latitude": 39.96, "longitude": -83.0},
+    "seattle": {"type": "place", "name": "Seattle, WA", "city": "Seattle", "state": "WA", "country": "USA", "latitude": 47.61, "longitude": -122.33},
+    "phoenix": {"type": "place", "name": "Phoenix, AZ", "city": "Phoenix", "state": "AZ", "country": "USA", "latitude": 33.45, "longitude": -112.07},
+    "chicago": {"type": "place", "name": "Chicago, IL", "city": "Chicago", "state": "IL", "country": "USA", "latitude": 41.88, "longitude": -87.63},
+    "krakow": {"type": "place", "name": "Kraków, Poland", "city": "Kraków", "country": "Poland", "latitude": 50.06, "longitude": 19.94},
+    "brennan_house": {
+      "type": "place", "name": "Brennan house, Greenfield", "street": "Lydia Street", "street_number": "418", "city": "Pittsburgh", "state": "PA", "country": "USA",
+      "description": "Family home 1955 to 1975."
+    },
+
+    "st_adalbert": {"type": "organization", "name": "St. Adalbert Parish (example)", "description": "Fictional Catholic parish in Pittsburgh."},
+    "grace_lutheran": {"type": "organization", "name": "Grace Lutheran Church, Tucson (example)", "description": "Fictional church."},
+    "mon_steel": {"type": "organization", "name": "Monongahela Steel Works (example)", "description": "Fictional steel mill."},
+
+    "walter": {"type": "person", "name": "Walter Brennan Sr.", "fullname": "Walter Joseph Brennan", "sex": "m", "description": "1931 to 2009. Steelworker, retired to Tucson."},
+    "ruth": {
+      "type": "person", "name": "Ruth Brennan", "fullname": "Ruth Anne Brennan (née Kowalski)", "sex": "f", "description": "1934 to 2018.",
+      "notes": ["Maiden name Kowalski; her parents came from Kraków in 1929."]
+    },
+    "stanislaw": {"type": "person", "name": "Stanisław Kowalski", "sex": "m", "description": "1902 to 1971. Ruth's father."},
+    "dennis": {"type": "person", "name": "Dennis Brennan", "fullname": "Dennis Walter Brennan", "sex": "m", "description": "Born 1956."},
+    "carol": {"type": "person", "name": "Carol Whitfield", "fullname": "Carol Ann Whitfield (née Brennan)", "sex": "f", "description": "Born 1959."},
+    "patricia": {"type": "person", "name": "Patricia Brennan", "sex": "f", "description": "Born 1963."},
+    "linda": {"type": "person", "name": "Linda Marsh", "fullname": "Linda Marsh (formerly Brennan)", "sex": "f", "description": "Born 1958. Dennis's first wife."},
+    "gloria": {"type": "person", "name": "Gloria Reyes-Brennan", "sex": "f", "description": "Born 1965. Dennis's second wife."},
+    "james": {"type": "person", "name": "James Whitfield", "sex": "m", "description": "Born 1957. Carol's husband."},
+    "sam": {"type": "person", "name": "Sam Okoye", "sex": "m", "description": "Born 1961. Patricia's partner."},
+    "kevin": {"type": "person", "name": "Kevin Brennan", "sex": "m", "description": "Born 1982."},
+    "megan": {"type": "person", "name": "Megan Brennan", "sex": "f", "description": "Born 1985."},
+    "sofia": {"type": "person", "name": "Sofia Brennan", "sex": "f", "description": "Born 1999."},
+    "emily": {"type": "person", "name": "Emily Whitfield", "sex": "f", "description": "Born 1988."},
+    "ryan": {"type": "person", "name": "Ryan Whitfield", "sex": "m", "description": "Born 1991."},
+    "aisha": {"type": "person", "name": "Aisha Rahman", "sex": "f", "description": "Born 1984. Kevin's wife."},
+    "noah": {"type": "person", "name": "Noah Brennan", "sex": "m", "description": "Born 2013."}
+  },
+  "relationships": [
+    {"from": "stanislaw", "kind": "parent_of", "to": "ruth"},
+    {"from": "walter", "kind": "married_to", "to": "ruth", "start_date": "1955-06-11", "end_date": "2009-02-03",
+     "description": "Ended with Walter's death.",
+     "sources": [{"url": "https://archive.example.org/post-gazette/1955-06-12/weddings", "description": "Wedding announcement (fictional)", "confidence": 0.9}]},
+    {"from": "walter", "kind": "parent_of", "to": "dennis"},
+    {"from": "ruth", "kind": "parent_of", "to": "dennis"},
+    {"from": "walter", "kind": "parent_of", "to": "carol"},
+    {"from": "ruth", "kind": "parent_of", "to": "carol"},
+    {"from": "walter", "kind": "parent_of", "to": "patricia"},
+    {"from": "ruth", "kind": "parent_of", "to": "patricia"},
+
+    {"from": "dennis", "kind": "married_to", "to": "linda", "start_date": "1980-09-20", "end_date": "1994-03-15", "description": "Divorced."},
+    {"from": "dennis", "kind": "married_to", "to": "gloria", "start_date": "1997-05-03"},
+    {"from": "dennis", "kind": "parent_of", "to": "kevin"},
+    {"from": "linda", "kind": "parent_of", "to": "kevin"},
+    {"from": "dennis", "kind": "parent_of", "to": "megan"},
+    {"from": "linda", "kind": "parent_of", "to": "megan"},
+    {"from": "dennis", "kind": "parent_of", "to": "sofia"},
+    {"from": "gloria", "kind": "parent_of", "to": "sofia"},
+
+    {"from": "carol", "kind": "married_to", "to": "james", "start_date": "1984-08-11"},
+    {"from": "carol", "kind": "parent_of", "to": "emily"},
+    {"from": "james", "kind": "parent_of", "to": "emily"},
+    {"from": "carol", "kind": "parent_of", "to": "ryan"},
+    {"from": "james", "kind": "parent_of", "to": "ryan"},
+
+    {"from": "patricia", "kind": "partner_of", "to": "sam", "start_date": "2005-01-01", "description": "Long-term partners, not married. Start date approximate."},
+
+    {"from": "kevin", "kind": "married_to", "to": "aisha", "start_date": "2010-10-09"},
+    {"from": "kevin", "kind": "parent_of", "to": "noah"},
+    {"from": "aisha", "kind": "parent_of", "to": "noah"},
+
+    {"from": "stanislaw", "kind": "born_in", "to": "krakow"},
+    {"from": "stanislaw", "kind": "lived_in", "to": "pittsburgh", "start_date": "1929-04-01", "end_date": "1971-11-30"},
+    {"from": "ruth", "kind": "born_in", "to": "pittsburgh"},
+    {"from": "walter", "kind": "born_in", "to": "pittsburgh"},
+    {"from": "walter", "kind": "lived_in", "to": "brennan_house", "start_date": "1955-06-11", "end_date": "1975-08-01"},
+    {"from": "ruth", "kind": "lived_in", "to": "brennan_house", "start_date": "1955-06-11", "end_date": "1975-08-01"},
+    {"from": "brennan_house", "kind": "located_in", "to": "pittsburgh"},
+    {"from": "walter", "kind": "lived_in", "to": "tucson", "start_date": "1975-08-01", "end_date": "2009-02-03"},
+    {"from": "ruth", "kind": "lived_in", "to": "tucson", "start_date": "1975-08-01", "end_date": "2018-07-21"},
+    {"from": "dennis", "kind": "born_in", "to": "pittsburgh"},
+    {"from": "dennis", "kind": "lived_in", "to": "phoenix", "start_date": "1978-01-01", "description": "Moved for work; date approximate."},
+    {"from": "carol", "kind": "born_in", "to": "pittsburgh"},
+    {"from": "carol", "kind": "lived_in", "to": "columbus", "start_date": "1981-09-01"},
+    {"from": "james", "kind": "lived_in", "to": "columbus", "start_date": "1979-01-01"},
+    {"from": "patricia", "kind": "born_in", "to": "pittsburgh"},
+    {"from": "patricia", "kind": "lived_in", "to": "seattle", "start_date": "1990-06-01"},
+    {"from": "sam", "kind": "lived_in", "to": "seattle", "start_date": "1995-01-01"},
+    {"from": "kevin", "kind": "lived_in", "to": "chicago", "start_date": "2004-09-01"},
+    {"from": "aisha", "kind": "lived_in", "to": "chicago", "start_date": "2006-01-01"},
+    {"from": "megan", "kind": "lived_in", "to": "phoenix"},
+    {"from": "sofia", "kind": "lived_in", "to": "phoenix"},
+    {"from": "emily", "kind": "lived_in", "to": "columbus"},
+    {"from": "ryan", "kind": "lived_in", "to": "seattle", "start_date": "2014-08-01", "description": "Moved near his aunt Patricia after college."},
+
+    {"from": "st_adalbert", "kind": "located_in", "to": "pittsburgh"},
+    {"from": "grace_lutheran", "kind": "located_in", "to": "tucson"},
+    {"from": "mon_steel", "kind": "located_in", "to": "pittsburgh"},
+    {"from": "walter", "kind": "member_of", "to": "st_adalbert", "start_date": "1955-06-11", "end_date": "1975-08-01"},
+    {"from": "ruth", "kind": "member_of", "to": "st_adalbert", "end_date": "1975-08-01", "description": "Member since childhood."},
+    {"from": "stanislaw", "kind": "member_of", "to": "st_adalbert"},
+    {"from": "walter", "kind": "member_of", "to": "grace_lutheran", "start_date": "1976-01-01", "end_date": "2009-02-03", "description": "Joined his neighbours' church after the move."},
+    {"from": "walter", "kind": "works_for", "to": "mon_steel", "start_date": "1949-06-01", "end_date": "1975-07-01", "description": "Crane operator, later shift foreman."},
+    {"from": "stanislaw", "kind": "works_for", "to": "mon_steel", "start_date": "1930-01-01", "end_date": "1967-01-01"}
+  ]
+}
