@@ -25,7 +25,7 @@ EXAMPLES = available()
 
 
 def test_examples_exist():
-    assert {"family", "online", "company"} <= set(EXAMPLES)
+    assert {"family", "online", "company", "royals", "watergate"} <= set(EXAMPLES)
 
 
 @pytest.mark.parametrize("name", sorted(EXAMPLES))
@@ -155,3 +155,22 @@ def test_cli_in_fresh_process(tmp_path):
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith("online:")
+
+
+def test_royals_and_watergate(session):
+    royals = import_dataset(session, EXAMPLES["royals"].read_text())["elements"]
+    children = request_relationships(
+        session, element_uuid=royals["elizabeth2"], kind="parent_of"
+    )
+    assert len([c for c in children if c["from_uuid"] == royals["elizabeth2"]]) == 4
+    watergate = import_dataset(session, EXAMPLES["watergate"].read_text())["elements"]
+    arrested = request_relationships(
+        session, element_uuid=watergate["watergate"], kind="arrested_at"
+    )
+    assert len(arrested) == 5
+    # Every person cites a source.
+    for data, ids in [("royals", royals), ("watergate", watergate)]:
+        spec = json.loads(EXAMPLES[data].read_text())["elements"]
+        for key, element in spec.items():
+            if element["type"] == "person" and "url" in element:
+                assert request_sources(session, ids[key]), key
