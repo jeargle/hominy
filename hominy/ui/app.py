@@ -1,20 +1,28 @@
 """Web UI routes: server-rendered Jinja pages, with HTMX for live search,
 dialogs and in-place updates of page sections.
 
+Most pages work inside one project: ``/projects/<uuid>/people``,
+``/projects/<uuid>/graph/<element>`` and so on are the same routes as
+``/people`` and ``/graph/<element>``, served by ``ProjectScope`` with the
+project as the current one: lists, search, pickers, forms and the graph
+then only show that project, and every link stays inside it.
+
 Like the JSON routes, these are thin: every read and write goes through the
 CRUD functions in each package's ``api.py``. Forms also work without
 JavaScript; when a request comes from HTMX (``HX-Request`` header) the route
 returns just the changed fragment instead of redirecting.
 """
 
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
@@ -30,7 +38,72 @@ from hominy.ui.types import BY_PLURAL, BY_TYPE, TYPES, UIType
 HERE = Path(__file__).parent
 STATIC_DIR = HERE / "static"
 templates = Jinja2Templates(directory=HERE / "templates")
-router = APIRouter(include_in_schema=False)
+
+#
+# The current project
+#
+
+PROJECT_PATH = re.compile(r"^/projects/([0-9a-fA-F-]{36})(/.*)?$")
+#: Pages that can be served inside a project, by their first path segment.
+SCOPED_PAGES = {t.plural for t in TYPES if t.type != "project"} | {
+    "search",
+    "graph",
+    "pick",
+    "elements",
+}
+
+
+class ProjectScope:
+    """ASGI middleware: ``/projects/<uuid>/<page>`` serves ``/<page>`` with
+    that project as the current one (``request.state.project_uuid``). The
+    project's own pages (``/projects/<uuid>``, ``/edit``...) are routed as
+    usual, also with the project as the current one."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and (m := PROJECT_PATH.match(scope["path"])):
+            rest = m.group(2) or ""
+            state = dict(scope.get("state") or {}, project_uuid=m.group(1))
+            scope = dict(scope, state=state)
+            if rest.split("/")[1:2] and rest.split("/")[1] in SCOPED_PAGES:
+                scope["path"] = rest
+                scope["raw_path"] = rest.encode()
+        await self.app(scope, receive, send)
+
+
+def load_project(request: Request, session: SessionDep) -> None:
+    """Router dependency: the current project's record, or a 404."""
+    request.state.current_project = None
+    uuid = getattr(request.state, "project_uuid", None)
+    if uuid is None:
+        return
+    try:
+        project = api.request_element(session, uuid)
+    except NotFoundError:
+        project = None
+    if project is None or project["type"] != "project":
+        raise HTTPException(404, "No such project")
+    request.state.current_project = project
+
+
+def current_project(request: Request) -> dict | None:
+    return getattr(request.state, "current_project", None)
+
+
+def project_prefix(project: dict | None) -> str:
+    return f"/projects/{project['uuid']}" if project else ""
+
+
+def scoped(prefix: str, url: str) -> str:
+    """``url`` inside the project whose pages start with ``prefix``."""
+    if prefix and url.startswith("/") and not url.startswith("/projects/"):
+        return prefix + url
+    return url
+
+
+router = APIRouter(include_in_schema=False, dependencies=[Depends(load_project)])
 
 PAGE_SIZE = 50
 FORM_ERRORS = (*forms.FORM_ERRORS, ValidationError)
@@ -65,16 +138,29 @@ def format_datetime(value: datetime | None) -> str:
     return value.strftime("%Y-%m-%d %H:%M UTC")
 
 
+@pass_context
+def element_url_in_context(ctx, element: dict) -> str:
+    """``element_url`` for templates: inside the current project, or else
+    inside the element's first project."""
+    prefix = ctx.get("prefix", "")
+    if not prefix and element and element.get("project_uuids"):
+        prefix = f"/projects/{element['project_uuids'][0]}"
+    return scoped(prefix, element_url(element))
+
+
 templates.env.globals.update(
     TYPES=TYPES,
     BY_TYPE=BY_TYPE,
-    element_url=element_url,
+    element_url=element_url_in_context,
     label_of=label_of,
 )
 templates.env.filters["datetime"] = format_datetime
 
 
 def render(request: Request, name: str, status_code: int = 200, **context):
+    project = current_project(request)
+    context.setdefault("current_project", project)
+    context.setdefault("prefix", project_prefix(project))
     return templates.TemplateResponse(request, name, context, status_code=status_code)
 
 
@@ -83,8 +169,9 @@ def is_htmx(request: Request) -> bool:
 
 
 def redirect(request: Request, url: str) -> Response:
-    """Send the browser to ``url``: an HX-Redirect for HTMX requests, a
-    303 otherwise."""
+    """Send the browser to ``url`` (inside the current project): an
+    HX-Redirect for HTMX requests, a 303 otherwise."""
+    url = scoped(project_prefix(current_project(request)), url)
     if is_htmx(request):
         return Response(status_code=204, headers={"HX-Redirect": url})
     return RedirectResponse(url, status_code=303)
@@ -200,19 +287,33 @@ def section(request: Request, template: str, url: str, context: dict, error=None
 
 @router.get("/")
 def home(request: Request, session: SessionDep):
-    counts = api.count_elements(session)
-    projects = project_api.request_projects(session, limit=20)
-    return render(request, "home.html", counts=counts, projects=projects)
+    """The projects, each with what's in it."""
+    projects = project_api.request_projects(session, limit=1000)
+    counts = {p["uuid"]: api.count_elements(session, p["uuid"]) for p in projects}
+    return render(request, "home.html", projects=projects, counts=counts)
 
 
-def search_results(session: Session, q: str, limit: int = 200) -> list[dict]:
-    """Elements whose name or identifier value matches ``q``."""
+def search_results(
+    session: Session, q: str, limit: int = 200, project: UUID | None = None
+) -> list[dict]:
+    """Elements whose name or identifier value matches ``q`` (in ``project``
+    if given)."""
     if not q.strip():
         return []
-    found = {e["uuid"]: e for e in api.request_elements(session, q=q, limit=limit)}
-    for e in api.request_elements(session, identifier=q, limit=limit):
+    found = {
+        e["uuid"]: e
+        for e in api.request_elements(session, q=q, project_uuid=project, limit=limit)
+    }
+    for e in api.request_elements(
+        session, identifier=q, project_uuid=project, limit=limit
+    ):
         found.setdefault(e["uuid"], e)
     return list(found.values())
+
+
+def current_project_uuid(request: Request) -> UUID | None:
+    project = current_project(request)
+    return project["uuid"] if project else None
 
 
 def grouped(elements: list[dict]) -> list[tuple[UIType, list[dict]]]:
@@ -231,8 +332,14 @@ def search(
 ):
     """Search everything by name or identifier. ``to=graph`` links results
     to their graph view."""
-    groups = grouped(search_results(session, q))
-    context = {"q": q, "groups": groups, "to": to}
+    found = search_results(session, q, project=current_project_uuid(request))
+    project_names = names_for(session, {u for e in found for u in e["project_uuids"]})
+    context = {
+        "q": q,
+        "groups": grouped(found),
+        "to": to,
+        "project_names": project_names,
+    }
     if is_htmx(request) and request.headers.get("HX-Target") == "results":
         return render(request, "_search_results.html", **context)
     return render(request, "search.html", **context)
@@ -246,6 +353,8 @@ def pick(
     element in a form. ``projects`` (comma-separated UUIDs) limits them to
     elements in those projects."""
     scope = {_maybe_uuid(u) for u in projects.split(",") if u.strip()} - {None}
+    if not scope and current_project(request):
+        scope = {current_project_uuid(request)}
     results = [
         e
         for e in search_results(session, q, limit=200)
@@ -262,6 +371,8 @@ def pick(
 
 @router.get("/graph")
 def graph_index(request: Request):
+    if project := current_project(request):
+        return RedirectResponse(f"/projects/{project['uuid']}/graph/{project['uuid']}")
     return render(request, "graph_index.html")
 
 
@@ -281,12 +392,18 @@ def graph(
         return not_found(request, "That element")
     if element["type"] == "relationship":
         rel = relationship_api.request_relationship(session, uuid)
-        return RedirectResponse(f"/graph/{rel['from_uuid']}")
+        prefix = project_prefix(current_project(request))
+        return RedirectResponse(f"{prefix}/graph/{rel['from_uuid']}")
     depth = max(1, min(depth, 4))
     if element["type"] == "project":
         project_uuids = [element["uuid"]]
     else:
         project_uuids = element["project_uuids"]
+    if inside := current_project_uuid(request):
+        # Inside a project, the graph is that project's.
+        if inside not in project_uuids:
+            return not_found(request, f"That {element['type']} in this project")
+        project_uuids = [inside]
     if project not in project_uuids:
         project = project_uuids[0] if project_uuids else None
     projects = names_for(session, project_uuids)
@@ -299,6 +416,7 @@ def graph(
         "types": [t.type for t in graph_types],
         "labels": {t.type: t.label for t in graph_types},
         "plurals": {t.type: t.plural for t in graph_types},
+        "prefix": project_prefix(current_project(request)),
     }
     return render(
         request,
@@ -558,6 +676,8 @@ def library(
     filters = {}
     if uitype.filter_param and kind:
         filters[uitype.filter_param] = kind
+    if (inside := current_project_uuid(request)) and uitype.type != "project":
+        filters["project_uuid"] = inside
     rows = uitype.request_many(
         session, q=q or None, limit=PAGE_SIZE + 1, offset=offset, **filters
     )
@@ -687,7 +807,9 @@ def new_form(
             link_element = api.request_element(session, link)
         except NotFoundError:
             return not_found(request, "That element")
-    projects = _project_choices(session, link_element, project)
+    projects = _project_choices(
+        session, link_element, project or current_project_uuid(request)
+    )
     if uitype.type not in api.NOT_MEMBERS:
         if projects is None:
             every = project_api.request_projects(session, limit=1000)
@@ -754,6 +876,18 @@ async def create(request: Request, session: SessionDep, plural: str):
     return render(request, template, status_code=200, **context)
 
 
+def _outside_project(request: Request, session: Session, record: dict) -> bool:
+    """Whether the record isn't in the current project (if there is one)."""
+    inside = current_project_uuid(request)
+    if inside is None:
+        return False
+    if record["type"] == "project":
+        return record["uuid"] != inside
+    if record["type"] == "relationship":
+        record = api.request_element(session, record["from_uuid"])
+    return inside not in record["project_uuids"]
+
+
 def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
     uuid = record["uuid"]
     hidden = {"uuid", "type", "name", "created_at", "updated_at", "project_uuids"}
@@ -790,6 +924,8 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
         context["projects"] = projects_context(session, uuid)
     if "element_uuids" in record:
         context["members"] = members_context(session, uitype, uuid)
+    if uitype.type == "project":
+        context["counts"] = api.count_elements(session, uuid)
     return context
 
 
@@ -802,6 +938,8 @@ def detail(request: Request, session: SessionDep, plural: str, uuid: UUID):
         record = uitype.request_one(session, uuid)
     except NotFoundError:
         return not_found(request, f"That {uitype.label.lower()}")
+    if _outside_project(request, session, record):
+        return not_found(request, f"That {uitype.label.lower()} in this project")
     return render(request, "detail.html", **_detail_context(session, uitype, record))
 
 
@@ -814,6 +952,8 @@ def edit_form(request: Request, session: SessionDep, plural: str, uuid: UUID):
         record = uitype.request_one(session, uuid)
     except NotFoundError:
         return not_found(request, f"That {uitype.label.lower()}")
+    if _outside_project(request, session, record):
+        return not_found(request, f"That {uitype.label.lower()} in this project")
     values = forms.record_values(record)
     if uitype.type == "account" and record["identifier_uuid"]:
         identifier = api.request_element(session, record["identifier_uuid"])
@@ -833,6 +973,8 @@ async def edit(request: Request, session: SessionDep, plural: str, uuid: UUID):
         record = uitype.request_one(session, uuid)
     except NotFoundError:
         return not_found(request, f"That {uitype.label.lower()}")
+    if _outside_project(request, session, record):
+        return not_found(request, f"That {uitype.label.lower()} in this project")
     form = await request.form()
     context = _form_context(
         session, uitype, dict(form), projects=_projects_of(session, record)
@@ -861,4 +1003,6 @@ def delete(request: Request, session: SessionDep, plural: str, uuid: UUID):
         record = uitype.request_one(session, uuid)
         context = _detail_context(session, uitype, record)
         return render(request, "detail.html", error=forms.error_message(e), **context)
+    if plural == "projects":
+        return RedirectResponse("/", status_code=303)  # the project list
     return redirect(request, f"/{plural}")

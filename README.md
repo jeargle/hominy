@@ -57,22 +57,33 @@ The web interface is server-rendered (Jinja templates) with
 `hominy/ui/static/vendor/`, so there is no Node toolchain or build step, and
 nothing is fetched from a CDN.
 
-- **Home**: counts of each type, search, projects, quick-add links.
+- **Home** (`/`): the list of projects, each with its description, how
+  many of each type it holds, and links to open it, its graph, or add a
+  person. Below it, a search across all projects (results say which project
+  each match is in).
+- **Inside a project** (`/projects/<uuid>/...`): you pick a project and work
+  in it. The project page shows counts by type and its members; the top bar
+  links to the project's People, Organizations, Places... lists, its graph
+  and a search of just that project. Every link stays inside the project,
+  forms create records in it, pickers and choices only offer its elements,
+  and pages for elements outside it are not found. `/projects/<uuid>/people`
+  is the same page as `/people` (all projects), served for one project.
 - **Projects**: everything (other than projects and relationships) lives in
   at least one project, and only things in the same project can be linked
-  (see [Projects](#projects)). New records are created in a project: the
-  form asks which one if there are several, and the *Add linked* dialog uses
-  the project of the record you're viewing. An element can't leave its only
-  project (delete it instead), removing a member that's only in that project
-  deletes it, and a project can only be deleted once it's empty.
+  (see [Projects](#projects)). Outside a project, the create form asks which
+  project first, and the *Add linked* dialog uses the project of the record
+  you're viewing. An element can't leave its only project (delete it
+  instead), removing a member that's only in that project deletes it, and a
+  project can only be deleted once it's empty.
 - **Library pages** (`/people`, `/organizations`, `/places`, `/accounts`,
   `/identifiers`, `/platforms`, `/webpages`, `/relationships`, `/projects`,
-  `/datafiles`): a table with a live filter, 50 rows per page.
-- **Detail pages** (`/people/<uuid>` etc.): fields, linked records,
-  relationships, notes, sources and projects, each editable in place.
-  *Add linked* opens a dialog that creates a new person (or other record) and
-  links it to the one you're viewing, with a relationship or, on a project
-  page, by adding it to the project.
+  `/datafiles`, or under `/projects/<uuid>/`): a table with a live filter,
+  50 rows per page.
+- **Detail pages** (`/projects/<uuid>/people/<uuid>` etc.): fields, linked
+  records, relationships, notes, sources and projects, each editable in
+  place. *Add linked* opens a dialog that creates a new person (or other
+  record) and links it to the one you're viewing, with a relationship or,
+  on a project page, by adding it to the project.
 - **Create and edit forms** for every type, also usable without JavaScript.
 - **Search** (`/search`) across names and identifier values.
 - **Graph** (`/graph/<uuid>`): the connections around an element, inside

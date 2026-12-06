@@ -38,7 +38,7 @@
 {% endif %}
 {% if offset or has_next %}
 <nav class="pager">
-  {% set base = "/" ~ uitype.plural ~ "?q=" ~ (q|urlencode) ~ "&kind=" ~ (kind|urlencode) %}
+  {% set base = prefix ~ "/" ~ uitype.plural ~ "?q=" ~ (q|urlencode) ~ "&kind=" ~ (kind|urlencode) %}
   {% if offset %}<a href="{{ base }}&offset={{ [offset - page_size, 0]|max }}">← Previous</a>{% endif %}
   <span class="muted">{{ offset + 1 }}–{{ offset + rows|length }}</span>
   {% if has_next %}<a href="{{ base }}&offset={{ offset + page_size }}">Next →</a>{% endif %}

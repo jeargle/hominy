@@ -57,7 +57,7 @@
     const name = esc(cfg.projects[project] || "this project");
     scopeEl.innerHTML = isProjectGraph()
       ? "Every member of this project and the links between them."
-      : `In project <a href="/projects/${project}">${name}</a> (<a href="/graph/${project}">whole project graph</a>).`;
+      : `In project <a href="/projects/${project}">${name}</a> (<a href="${prefix || `/projects/${project}`}/graph/${project}">whole project graph</a>).`;
   }
   window.addEventListener("popstate", (e) => {
     if (e.state && e.state.center) {
@@ -68,10 +68,14 @@
       load(e.state.center, false);
     }
   });
-  const pageUrl = () => `/graph/${center}?depth=${depth}` + (project ? `&project=${project}` : "");
+  // Inside a project (cfg.prefix is /projects/<uuid>), every page and link
+  // stays in it; otherwise the project is a query parameter.
+  const prefix = cfg.prefix || "";
+  const pageUrl = () =>
+    `${prefix}/graph/${center}?depth=${depth}` + (project && !prefix ? `&project=${project}` : "");
 
   const urlFor = (node) =>
-    cfg.plurals[node.type] ? `/${cfg.plurals[node.type]}/${node.uuid}` : `/elements/${node.uuid}`;
+    cfg.plurals[node.type] ? `${prefix}/${cfg.plurals[node.type]}/${node.uuid}` : `${prefix}/elements/${node.uuid}`;
   const nameOf = (node) => node.name || `${cfg.labels[node.type] || node.type} ${node.uuid.slice(0, 8)}`;
   const esc = (s) =>
     String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -213,7 +217,7 @@
     link.append("line").attr("class", "hit");
     link.append("text").text((d) => d.kind.replaceAll("_", " "));
     link.append("title").text((d) => (d.uuid ? `${d.kind} (open relationship)` : d.kind));
-    link.filter((d) => d.uuid).on("click", (e, d) => (window.location = `/relationships/${d.uuid}`));
+    link.filter((d) => d.uuid).on("click", (e, d) => (window.location = `${prefix}/relationships/${d.uuid}`));
 
     const node = root
       .append("g")
@@ -305,7 +309,7 @@
         .map((e) => {
           const s = byId.get(e.source.uuid || e.source);
           const t = byId.get(e.target.uuid || e.target);
-          const kind = e.uuid ? `<a href="/relationships/${e.uuid}">${esc(e.kind)}</a>` : esc(e.kind);
+          const kind = e.uuid ? `<a href="${prefix}/relationships/${e.uuid}">${esc(e.kind)}</a>` : esc(e.kind);
           return `<tr><td><a href="${urlFor(s)}">${esc(nameOf(s))}</a></td><td>${kind}</td><td><a href="${urlFor(t)}">${esc(nameOf(t))}</a></td></tr>`;
         })
         .join("") +

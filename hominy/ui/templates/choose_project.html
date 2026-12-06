@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block title %}New {{ uitype.label.lower() }}{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/{{ uitype.plural }}">{{ uitype.label_plural }}</a></p>
+<p class="crumbs"><a href="{{ '/' if uitype.type == 'project' else prefix ~ '/' ~ uitype.plural }}">{{ uitype.label_plural }}</a></p>
 <h1>New {{ uitype.label.lower() }}</h1>
 {% if projects %}
 <p>Which project is it for? Everything belongs to a project, and only things in the same project can be linked.</p>
 <ul class="plain">
   {% for p in projects %}
-  <li><a href="/{{ uitype.plural }}/new?project={{ p.uuid }}">{{ label_of(p) }}</a>{% if p.description %} <span class="muted">{{ p.description|truncate(80) }}</span>{% endif %}</li>
+  <li><a href="{{ prefix }}/{{ uitype.plural }}/new?project={{ p.uuid }}">{{ label_of(p) }}</a>{% if p.description %} <span class="muted">{{ p.description|truncate(80) }}</span>{% endif %}</li>
   {% endfor %}
 </ul>
 {% else %}

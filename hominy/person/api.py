@@ -29,10 +29,17 @@ def request_person(session: Session, uuid: UUID | str) -> dict:
 
 
 def request_people(
-    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+    session: Session,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    project_uuid: UUID | str | None = None,
 ) -> list[dict]:
-    """List Person records; ``q`` filters by a substring of the name."""
-    return base.request_many(session, PERSON, q=q, limit=limit, offset=offset)
+    """List Person records; ``q`` filters by a substring of the name;
+    ``project_uuid`` keeps only members of that Project."""
+    return base.request_many(
+        session, PERSON, q=q, limit=limit, offset=offset, project_uuid=project_uuid
+    )
 
 
 def update_person(session: Session, uuid: UUID | str, **values) -> dict:

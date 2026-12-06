@@ -23,7 +23,7 @@ from hominy.person.app import router as person_router
 from hominy.place.app import router as place_router
 from hominy.project.app import router as project_router
 from hominy.relationship.app import router as relationship_router
-from hominy.ui.app import STATIC_DIR
+from hominy.ui.app import STATIC_DIR, ProjectScope
 from hominy.ui.app import router as ui_router
 from hominy.webpage.app import router as webpage_router
 
@@ -179,3 +179,4 @@ app.include_router(api_router)
 # The web UI. Its routes include catch-alls like /{plural}, so it goes last.
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(ui_router)
+app.add_middleware(ProjectScope)

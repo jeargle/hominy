@@ -2,7 +2,7 @@
 {% block title %}{{ label_of(record) }}{% endblock %}
 {% block content %}
 {% set uuid = record.uuid %}
-<p class="crumbs"><span class="dot type-{{ uitype.type }}"></span><a href="/{{ uitype.plural }}">{{ uitype.label_plural }}</a></p>
+<p class="crumbs"><span class="dot type-{{ uitype.type }}"></span><a href="{{ '/' if uitype.type == 'project' else prefix ~ '/' ~ uitype.plural }}">{{ uitype.label_plural }}</a></p>
 <div class="section-head">
   {% if uitype.type == "relationship" %}
     {% set a = names.get(record.from_uuid) %}{% set b = names.get(record.to_uuid) %}
@@ -12,7 +12,7 @@
   {% endif %}
   <div class="actions">
     <a class="button" href="{{ element_url(record) }}/edit">Edit</a>
-    {% if uitype.type != "relationship" %}<a class="button" href="/graph/{{ uuid }}">Graph</a>{% endif %}
+    {% if uitype.type != "relationship" %}<a class="button" href="{{ prefix }}/graph/{{ uuid }}">Graph</a>{% endif %}
     <form method="post" action="{{ element_url(record) }}/delete" class="inline"
           onsubmit="return confirm('Delete this {{ uitype.label.lower() }}? {{ 'Only an empty project can be deleted.' if uitype.type == 'project' else 'Its notes, sources and relationships go too.' }}')">
       <button class="danger">Delete</button>
@@ -21,10 +21,25 @@
 </div>
 
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if uitype.type == "project" %}
+<section class="cards">
+  {% for t in TYPES if t.type != "project" %}
+  <a class="card" href="/projects/{{ uuid }}/{{ t.plural }}">
+    <span class="card-count">{{ counts.get(t.type, 0) }}</span>
+    <span class="card-title"><span class="dot type-{{ t.type }}"></span>{{ t.label_plural }}</span>
+  </a>
+  {% endfor %}
+  <a class="card" href="/projects/{{ uuid }}/graph/{{ uuid }}">
+    <span class="card-count">&nbsp;</span>
+    <span class="card-title">Graph</span>
+    <span class="card-blurb">Everything in this project and how it's linked.</span>
+  </a>
+</section>
+{% endif %}
 <div class="add-linked">
   <span class="muted">Add linked:</span>
   {% for t in TYPES if t.type in ("person", "organization", "place", "identifier", "account", "webpage", "datafile") %}
-  <a class="button small" href="/{{ t.plural }}/new?link={{ uuid }}" hx-get="/{{ t.plural }}/new?link={{ uuid }}" hx-target="#dialog">{{ t.label }}</a>
+  <a class="button small" href="{{ prefix }}/{{ t.plural }}/new?link={{ uuid }}" hx-get="{{ prefix }}/{{ t.plural }}/new?link={{ uuid }}" hx-target="#dialog">{{ t.label }}</a>
   {% endfor %}
 </div>
 

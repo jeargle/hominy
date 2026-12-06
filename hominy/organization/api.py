@@ -34,10 +34,22 @@ def request_organization(session: Session, uuid: UUID | str) -> dict:
 
 
 def request_organizations(
-    session: Session, q: str | None = None, limit: int = 100, offset: int = 0
+    session: Session,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    project_uuid: UUID | str | None = None,
 ) -> list[dict]:
-    """List Organization records; ``q`` filters by a substring of the name."""
-    return base.request_many(session, ORGANIZATION, q=q, limit=limit, offset=offset)
+    """List Organization records; ``q`` filters by a substring of the name;
+    ``project_uuid`` keeps only members of that Project."""
+    return base.request_many(
+        session,
+        ORGANIZATION,
+        q=q,
+        limit=limit,
+        offset=offset,
+        project_uuid=project_uuid,
+    )
 
 
 def update_organization(session: Session, uuid: UUID | str, **values) -> dict:

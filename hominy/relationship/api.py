@@ -58,9 +58,11 @@ def request_relationships(
     offset: int = 0,
     element_uuid: UUID | str | None = None,
     kind: str | None = None,
+    project_uuid: UUID | str | None = None,
 ) -> list[dict]:
     """List Relationships. ``element_uuid`` keeps those with that element at
-    either end, ``kind`` filters by kind, ``q`` by a substring of the name."""
+    either end, ``kind`` filters by kind, ``q`` by a substring of the name,
+    ``project_uuid`` keeps those between members of that Project."""
     stmt = select(Relationship).order_by(Relationship.id).limit(limit).offset(offset)
     if q:
         stmt = stmt.where(Relationship.name.ilike(f"%{q}%"))
@@ -71,6 +73,8 @@ def request_relationships(
         stmt = stmt.where(
             (Relationship.from_id == element.id) | (Relationship.to_id == element.id)
         )
+    if project_uuid is not None:
+        stmt = stmt.where(base.in_project(session, Relationship, project_uuid))
     return [RELATIONSHIP.as_dict(obj) for obj in session.scalars(stmt)]
 
 

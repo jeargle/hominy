@@ -159,6 +159,24 @@ form.inline { display: inline; }
 .card-title { font-weight: 600; }
 .card-blurb { color: var(--muted); font-size: 0.85rem; }
 
+/* Project list (home page) */
+.project-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+  gap: 0.8rem;
+  margin-bottom: 1.5rem;
+}
+.project-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 0.9rem 1.1rem;
+}
+.project-card h2 { margin: 0 0 0.3rem; font-size: 1.15rem; }
+.project-card p { margin: 0.4rem 0; }
+.project-counts { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.9rem; }
+.project-counts a { color: var(--text); }
+.project-links { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.topbar nav a.current-project { color: var(--text); font-weight: 700; padding-right: 0.6rem; border-right: 1px solid var(--border); }
+
 /* Lists and tables */
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .section-head .actions { display: flex; gap: 0.4rem; align-items: center; }
