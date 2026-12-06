@@ -111,6 +111,7 @@ class GraphEdge(BaseModel):
     target: UUID
     kind: str
     uuid: UUID | None = Field(None, description="The Relationship, if the edge is one")
+    undirected: bool = Field(False, description="The edge has no direction")
 
 
 class GraphRead(BaseModel):

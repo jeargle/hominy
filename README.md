@@ -153,7 +153,12 @@ Breaking a project rule raises `ProjectRuleError` (a kind of
 
 A `Relationship` links any two elements: `from_uuid`, `to_uuid`, a free-form
 `kind` (lowercased, spaces become underscores: `lives_at`, `works_for`,
-`parent_of`, `uses`, `knows`...) and optional `start_date`/`end_date`. It's an
+`parent_of`, `uses`, `knows`...) and optional `start_date`/`end_date`. Some
+kinds have no direction: `married_to`, `partner_of`, `sibling_of`,
+`friend_of`, `knows`, `colleague_of`, `interacts_with` and `related_to`
+(`UNDIRECTED_KINDS` in `hominy.relationship.models`). Relationships of those
+kinds read `undirected: true`, the graph draws them without an arrow, and
+it doesn't matter which end is `from`. It's an
 element itself, so it can have notes, sources and data files. It isn't a
 project member itself: its two ends must share a project. Deleting either end
 deletes the relationship.

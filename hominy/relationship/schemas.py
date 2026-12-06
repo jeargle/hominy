@@ -28,5 +28,8 @@ class RelationshipRead(ElementRead):
     from_uuid: RefUUID = Field(validation_alias="from_element")
     to_uuid: RefUUID = Field(validation_alias="to_element")
     kind: str
+    undirected: bool = Field(
+        False, description="The kind has no direction (e.g. married_to)"
+    )
     start_date: date | None
     end_date: date | None
