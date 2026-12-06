@@ -261,3 +261,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 #graph .node.type-webpage circle { fill: var(--c-webpage); }
 #graph .node.type-datafile circle { fill: var(--c-datafile); }
 main > section { margin-bottom: 1.5rem; }
+#graph .node.is-selected circle { stroke: var(--accent); stroke-width: 3px; }
+.graph-panel h3 { font-size: 0.85rem; color: var(--muted); margin-top: 1rem; }
+.graph-panel ul.plain li { font-size: 0.9rem; }
+#graph .node:focus { outline: none; } /* focus selects the node, which shows its own ring */

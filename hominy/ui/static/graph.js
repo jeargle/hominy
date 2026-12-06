@@ -1,6 +1,7 @@
 // Graph view: the neighbourhood of one element, drawn with d3-force.
 // Data comes from GET /api/elements/<uuid>/graph?depth=N.
-// Click a node to center on it; click a relationship edge to open it.
+// Click a node to see its details, double-click it to center on it, drag to
+// move it; click a relationship edge to open it.
 (function () {
   "use strict";
   const cfg = window.HOMINY_GRAPH;
@@ -18,6 +19,8 @@
   let depth = cfg.depth;
   let data = null;
   let simulation = null;
+  let selected = null; // uuid of the node shown in the side panel
+  let visible = { nodes: [], edges: [] };
 
   toggles.forEach((box) => {
     box.checked = !hidden.has(box.value);
@@ -60,23 +63,59 @@
       titleEl.textContent = nameOf(c);
       titleEl.href = urlFor(c);
       document.title = `Graph: ${nameOf(c)} · hominy`;
-      showPanel(c);
     }
+    selected = center;
     if (push) history.pushState({ center, depth }, "", `/graph/${center}?depth=${depth}`);
     draw();
   }
 
-  function showPanel(node) {
+  async function showPanel(node) {
+    selected = node.uuid;
+    svg.selectAll(".node").classed("is-selected", (d) => d.uuid === selected);
     const label = cfg.labels[node.type] || node.type;
     const isCenter = node.uuid === center;
+    const byId = new Map(visible.nodes.map((n) => [n.uuid, n]));
+    const links = visible.edges
+      .map((e) => {
+        const s = e.source.uuid || e.source;
+        const t = e.target.uuid || e.target;
+        if (s !== node.uuid && t !== node.uuid) return null;
+        const other = byId.get(s === node.uuid ? t : s);
+        const arrow = s === node.uuid ? "→" : "←";
+        return other
+          ? `<li>${arrow} <span class="kind">${esc(e.kind)}</span> ` +
+              `<a href="#" data-select="${other.uuid}">${esc(nameOf(other))}</a></li>`
+          : null;
+      })
+      .filter(Boolean);
     panel.innerHTML =
-      `<p><span class="dot type-${esc(node.type)}"></span>${esc(label)}</p>` +
-      `<h2>${esc(nameOf(node))}</h2>` +
-      `<p><a class="button" href="${urlFor(node)}">Open details</a></p>` +
-      (isCenter ? "" : `<p><button type="button" id="recenter">Center here</button></p>`) +
-      `<p class="muted">Click a node to center on it. Click a labelled line to open that relationship.</p>`;
+      `<p><span class="dot type-${esc(node.type)}"></span>${esc(label)}` +
+      (isCenter ? " · center" : "") +
+      `</p><h2>${esc(nameOf(node))}</h2>` +
+      `<div id="panel-extra"></div>` +
+      `<p><a class="button" href="${urlFor(node)}">Open details</a>` +
+      (isCenter ? "" : ` <button type="button" id="recenter">Center here</button>`) +
+      `</p>` +
+      (links.length ? `<h3>Connections shown</h3><ul class="plain">${links.join("")}</ul>` : "") +
+      `<p class="muted">Click a node to see it here, double-click to center on it, drag to move it. Click a labelled line to open that relationship.</p>`;
     const btn = document.getElementById("recenter");
     if (btn) btn.addEventListener("click", () => load(node.uuid, true));
+    panel.querySelectorAll("[data-select]").forEach((a) =>
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        const n = byId.get(a.dataset.select);
+        if (n) showPanel(n);
+      })
+    );
+    // Fill in the element's description and URL.
+    const uuid = node.uuid;
+    const response = await fetch(`/api/elements/${uuid}`);
+    const extra = document.getElementById("panel-extra");
+    if (!response.ok || selected !== uuid || !extra) return;
+    const el = await response.json();
+    extra.innerHTML =
+      (el.url ? `<p class="break"><a href="${esc(el.url)}" rel="noreferrer noopener" target="_blank">${esc(el.url)}</a></p>` : "") +
+      (el.description ? `<p class="pre">${esc(el.description)}</p>` : "");
   }
 
   function visibleData() {
@@ -102,6 +141,7 @@
     if (simulation) simulation.stop();
     svg.selectAll("*").remove();
     const { nodes, edges } = visibleData();
+    visible = { nodes, edges };
     const rect = svg.node().getBoundingClientRect();
     const width = rect.width || 800;
     const height = rect.height || 600;
@@ -126,7 +166,7 @@
         .zoom()
         .scaleExtent([0.2, 4])
         .on("zoom", (e) => root.attr("transform", e.transform))
-    );
+    ).on("dblclick.zoom", null); // double-click recenters instead
 
     const link = root
       .append("g")
@@ -146,7 +186,7 @@
       .selectAll("g")
       .data(nodes)
       .join("g")
-      .attr("class", (d) => `node type-${d.type}` + (d.uuid === center ? " is-center" : ""))
+      .attr("class", (d) => `node type-${d.type}` + (d.uuid === center ? " is-center" : "") + (d.uuid === selected ? " is-selected" : ""))
       .attr("tabindex", 0)
       .attr("role", "button")
       .attr("aria-label", (d) => `${cfg.labels[d.type] || d.type} ${nameOf(d)}`);
@@ -157,14 +197,17 @@
       .attr("y", 4)
       .text((d) => nameOf(d));
     node.append("title").text((d) => `${cfg.labels[d.type] || d.type}: ${nameOf(d)}`);
-    node.on("click", (e, d) => {
-      if (d.uuid === center) showPanel(d);
-      else load(d.uuid, true);
+    // Click selects (d3-drag swallows the click after a real drag), double-click
+    // recenters. Keyboard: focus selects, Enter recenters.
+    node.on("click", (e, d) => showPanel(d));
+    node.on("dblclick", (e, d) => {
+      e.stopPropagation();
+      if (d.uuid !== center) load(d.uuid, true);
     });
+    node.on("focus", (e, d) => showPanel(d));
     node.on("keydown", (e, d) => {
-      if (e.key === "Enter") load(d.uuid, true);
+      if (e.key === "Enter" && d.uuid !== center) load(d.uuid, true);
     });
-    node.on("mouseenter focus", (e, d) => showPanel(d));
 
     simulation = d3
       .forceSimulation(nodes)
@@ -211,6 +254,9 @@
         .attr("y", (d) => (d.source.y + d.target.y) / 2 - 4);
       node.attr("transform", (d) => `translate(${d.x},${d.y})`);
     });
+
+    const shown = nodes.find((n) => n.uuid === selected) || nodes.find((n) => n.uuid === center);
+    if (shown) showPanel(shown);
 
     const hiddenCount = data.nodes.length - nodes.length;
     statusEl.textContent =
