@@ -260,6 +260,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 #graph .edge.is-relationship { cursor: pointer; }
 #graph .edge.is-relationship:hover line:not(.hit) { stroke: var(--text); }
 #graph .edge text { font-size: 10px; fill: var(--muted); text-anchor: middle; pointer-events: none; }
+#graph.hide-edge-labels .edge text { display: none; }
+#graph-controls label { display: inline-flex; align-items: center; gap: 0.3rem; }
 #graph .arrowhead { fill: var(--edge); }
 #graph .node { cursor: pointer; }
 #graph .node circle { stroke: var(--surface); stroke-width: 2px; fill: var(--muted); }

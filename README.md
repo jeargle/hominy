@@ -90,8 +90,12 @@ nothing is fetched from a CDN.
   one of its projects (a selector appears if it's in several). The graph of
   a project shows all of its members; projects are never nodes. Click a
   node to see its details, double-click it to center on it, choose how many
-  steps out to show, and turn element types on or off. Dragging a node
-  moves it without changing the center. Its data comes from
+  steps out to show, and turn element types and link labels on or off.
+  Dragging a node moves it without changing the center. In the default
+  force layout nodes keep arranging themselves; the fixed layout leaves
+  every node where it settled or was dropped, and only lays out nodes that
+  are newly added (a new center, more depth, a type turned back on).
+  Spacing stretches the layout for dense graphs. Its data comes from
   `GET /api/elements/<uuid>/graph?project=<uuid>`.
 
 The pages call the same CRUD functions as the JSON API and scripts.

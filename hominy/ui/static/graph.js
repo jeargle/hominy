@@ -4,6 +4,9 @@
 // the project's members (the project itself isn't a node).
 // Click a node to see its details, double-click it to center on it, drag to
 // move it; click a relationship edge to open it.
+// Redraws are incremental: nodes already on screen keep their positions, and
+// only new nodes are laid out. "Fixed" layout pins every node once it has
+// settled, so manual placements stay where they were dropped.
 (function () {
   "use strict";
   const cfg = window.HOMINY_GRAPH;
@@ -23,7 +26,6 @@
   let project = cfg.project; // uuid of the project the graph is in
   const isProjectGraph = () => center === project;
   let data = null;
-  let simulation = null;
   let selected = null; // uuid of the node shown in the side panel
   let visible = { nodes: [], edges: [] };
 
@@ -154,29 +156,185 @@
       (el.description ? `<p class="pre">${esc(el.description)}</p>` : "");
   }
 
+  // Node objects live across redraws, keyed by uuid, so a node keeps its
+  // position (and pin) when the graph is filtered, deepened or recentered.
+  const nodeCache = new Map();
+
   function visibleData() {
     let nodes = data.nodes.filter((n) => n.uuid === center || !hidden.has(n.type));
     let ids = new Set(nodes.map((n) => n.uuid));
     const edges = data.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
     // Drop nodes left with no visible connection (they were reached through
     // a hidden type).
-    if (isProjectGraph()) return { nodes: nodes.map((n) => ({ ...n })), edges: edges.map((e) => ({ ...e })) };
-    const linked = new Set([center]);
-    edges.forEach((e) => {
-      linked.add(e.source);
-      linked.add(e.target);
-    });
-    nodes = nodes.filter((n) => linked.has(n.uuid));
+    if (!isProjectGraph()) {
+      const linked = new Set([center]);
+      edges.forEach((e) => {
+        linked.add(e.source);
+        linked.add(e.target);
+      });
+      nodes = nodes.filter((n) => linked.has(n.uuid));
+    }
     return {
-      nodes: nodes.map((n) => ({ ...n })),
+      nodes: nodes.map((n) => {
+        const cached = nodeCache.get(n.uuid);
+        if (cached) return Object.assign(cached, n);
+        const fresh = { ...n, isNew: true };
+        nodeCache.set(n.uuid, fresh);
+        return fresh;
+      }),
       edges: edges.map((e) => ({ ...e })),
     };
   }
 
+  // --- Layout settings, kept between visits ---------------------------------
+  const LAYOUT_KEY = "hominy.graph.layout";
+  const SPACING_KEY = "hominy.graph.spacing";
+  const LABELS_KEY = "hominy.graph.edgeLabels";
+  const layoutEl = document.getElementById("graph-layout");
+  const spacingEl = document.getElementById("graph-spacing");
+  const labelsEl = document.getElementById("graph-edge-labels");
+  let layout = localStorage.getItem(LAYOUT_KEY) === "fixed" ? "fixed" : "force";
+  let spacing = +localStorage.getItem(SPACING_KEY) || 1;
+  const isFixed = () => layout === "fixed";
+
+  layoutEl.value = layout;
+  layoutEl.addEventListener("change", () => {
+    layout = layoutEl.value;
+    localStorage.setItem(LAYOUT_KEY, layout);
+    if (isFixed()) {
+      // Freeze everything where it is now.
+      simulation.stop();
+      visible.nodes.forEach(pin);
+    } else {
+      visible.nodes.forEach((d) => {
+        if (d.uuid !== center) unpin(d);
+      });
+      simulation.alpha(0.3).restart();
+    }
+  });
+  spacingEl.value = spacing;
+  spacingEl.addEventListener("input", () => {
+    spacing = +spacingEl.value;
+    localStorage.setItem(SPACING_KEY, spacing);
+    applyForces();
+    // In fixed mode only unpinned (new or dragged-free) nodes move.
+    simulation.alpha(0.3).restart();
+  });
+  const showEdgeLabels = () => svg.classed("hide-edge-labels", !labelsEl.checked);
+  labelsEl.checked = localStorage.getItem(LABELS_KEY) !== "off";
+  labelsEl.addEventListener("change", () => {
+    localStorage.setItem(LABELS_KEY, labelsEl.checked ? "on" : "off");
+    showEdgeLabels();
+  });
+  showEdgeLabels();
+
+  function pin(d) {
+    d.fx = d.x;
+    d.fy = d.y;
+  }
+  function unpin(d) {
+    d.fx = null;
+    d.fy = null;
+  }
+
+  // --- The SVG skeleton, built once; draw() only adds and removes elements ---
+  svg
+    .append("defs")
+    .append("marker")
+    .attr("id", "arrow")
+    .attr("viewBox", "0 -4 8 8")
+    .attr("refX", 18)
+    .attr("markerWidth", 7)
+    .attr("markerHeight", 7)
+    .attr("orient", "auto")
+    .append("path")
+    .attr("d", "M0,-4L8,0L0,4")
+    .attr("class", "arrowhead");
+  const root = svg.append("g");
+  const edgeLayer = root.append("g").attr("class", "edges");
+  const nodeLayer = root.append("g").attr("class", "nodes");
+  svg.call(
+    d3
+      .zoom()
+      .scaleExtent([0.2, 4])
+      .on("zoom", (e) => root.attr("transform", e.transform))
+  ).on("dblclick.zoom", null); // double-click recenters instead
+  let link = edgeLayer.selectAll("g.edge");
+  let node = nodeLayer.selectAll("g.node");
+
+  const simulation = d3
+    .forceSimulation()
+    .force("link", d3.forceLink().id((d) => d.uuid))
+    .force("charge", d3.forceManyBody())
+    .force("collide", d3.forceCollide(28))
+    .force("x", d3.forceX().strength(0.04))
+    .force("y", d3.forceY().strength(0.06))
+    .stop();
+  function applyForces() {
+    // Spacing stretches the links and the repulsion together.
+    simulation.force("link").distance(110 * spacing);
+    simulation.force("charge").strength(-350 * spacing);
+    simulation.force("x").strength(0.04 / spacing);
+    simulation.force("y").strength(0.06 / spacing);
+  }
+  applyForces();
+  simulation.on("tick", ticked);
+  // Fixed layout: once the new nodes have settled, they join the fixed set.
+  simulation.on("end", () => {
+    if (isFixed()) visible.nodes.forEach(pin);
+  });
+
+  function ticked() {
+    link
+      .selectAll("line")
+      .attr("x1", (d) => d.source.x)
+      .attr("y1", (d) => d.source.y)
+      .attr("x2", (d) => d.target.x)
+      .attr("y2", (d) => d.target.y);
+    link
+      .select("text")
+      .attr("x", (d) => (d.source.x + d.target.x) / 2)
+      .attr("y", (d) => (d.source.y + d.target.y) / 2 - 4);
+    node.attr("transform", (d) => `translate(${d.x},${d.y})`);
+  }
+
+  const drag = d3
+    .drag()
+    .on("start", (e, d) => {
+      if (!e.active) simulation.alphaTarget(0.3).restart();
+      pin(d);
+    })
+    .on("drag", (e, d) => {
+      d.fx = e.x;
+      d.fy = e.y;
+    })
+    .on("end", (e, d) => {
+      if (!e.active) simulation.alphaTarget(0);
+      // Fixed layout keeps the node where it was dropped; force layout lets
+      // it go again (the center always stays pinned).
+      if (!isFixed() && d.uuid !== center) unpin(d);
+    });
+
+  // Shift every known node so the center sits at the origin, keeping the
+  // layout the user sees (and has arranged) when the center changes.
+  function moveCenterToOrigin() {
+    const c = nodeCache.get(center);
+    if (!c || c.x === undefined) return;
+    const dx = c.x;
+    const dy = c.y;
+    if (!dx && !dy) return;
+    nodeCache.forEach((d) => {
+      if (d.x === undefined) return;
+      d.x -= dx;
+      d.y -= dy;
+      if (d.fx != null) d.fx -= dx;
+      if (d.fy != null) d.fy -= dy;
+    });
+  }
+
   function draw() {
     if (!data) return;
-    if (simulation) simulation.stop();
-    svg.selectAll("*").remove();
+    moveCenterToOrigin();
     const { nodes, edges } = visibleData();
     visible = { nodes, edges };
     const rect = svg.node().getBoundingClientRect();
@@ -184,114 +342,89 @@
     const height = rect.height || 600;
     svg.attr("viewBox", [-width / 2, -height / 2, width, height]);
 
-    svg
-      .append("defs")
-      .append("marker")
-      .attr("id", "arrow")
-      .attr("viewBox", "0 -4 8 8")
-      .attr("refX", 18)
-      .attr("markerWidth", 7)
-      .attr("markerHeight", 7)
-      .attr("orient", "auto")
-      .append("path")
-      .attr("d", "M0,-4L8,0L0,4")
-      .attr("class", "arrowhead");
+    // Start new nodes next to a neighbour that's already placed, so they
+    // grow out of the graph instead of flying in from the middle.
+    const byId = new Map(nodes.map((n) => [n.uuid, n]));
+    const added = nodes.filter((n) => n.isNew);
+    added.forEach((n) => {
+      delete n.isNew;
+      if (n.uuid === center) return;
+      const e = edges.find(
+        (e) =>
+          (e.source === n.uuid && byId.get(e.target).x !== undefined) ||
+          (e.target === n.uuid && byId.get(e.source).x !== undefined)
+      );
+      if (!e) return;
+      const near = byId.get(e.source === n.uuid ? e.target : e.source);
+      n.x = near.x + (Math.random() - 0.5) * 40;
+      n.y = near.y + (Math.random() - 0.5) * 40;
+    });
+    // Center: pinned at the origin. In force layout only the center is
+    // pinned; in fixed layout everything already placed stays put.
+    nodes.forEach((d) => {
+      if (d.uuid === center) {
+        d.fx = 0;
+        d.fy = 0;
+      } else if (!isFixed() && d.fx != null) {
+        unpin(d); // e.g. the old center
+      }
+    });
 
-    const root = svg.append("g");
-    svg.call(
-      d3
-        .zoom()
-        .scaleExtent([0.2, 4])
-        .on("zoom", (e) => root.attr("transform", e.transform))
-    ).on("dblclick.zoom", null); // double-click recenters instead
-
-    const link = root
-      .append("g")
-      .selectAll("g")
-      .data(edges)
-      .join("g")
+    link = link
+      .data(edges, (d) => d.uuid || `${d.source}|${d.kind}|${d.target}`)
+      .join((enter) => {
+        const g = enter.append("g");
+        // Undirected relationships (married_to, sibling_of...) get no arrowhead.
+        g.append("line").attr("marker-end", (d) => (d.undirected ? null : "url(#arrow)"));
+        // Wide transparent line: an easier target than the 1.5px stroke.
+        g.append("line").attr("class", "hit");
+        g.append("text").text((d) => d.kind.replaceAll("_", " "));
+        g.append("title").text((d) => (d.uuid ? `${d.kind} (open relationship)` : d.kind));
+        g.filter((d) => d.uuid).on("click", (e, d) => (window.location = `${prefix}/relationships/${d.uuid}`));
+        return g;
+      })
       .attr("class", (d) => "edge" + (d.uuid ? " is-relationship" : ""));
-    // Undirected relationships (married_to, sibling_of...) get no arrowhead.
-    link.append("line").attr("marker-end", (d) => (d.undirected ? null : "url(#arrow)"));
-    // Wide transparent line: an easier target than the 1.5px stroke.
-    link.append("line").attr("class", "hit");
-    link.append("text").text((d) => d.kind.replaceAll("_", " "));
-    link.append("title").text((d) => (d.uuid ? `${d.kind} (open relationship)` : d.kind));
-    link.filter((d) => d.uuid).on("click", (e, d) => (window.location = `${prefix}/relationships/${d.uuid}`));
 
-    const node = root
-      .append("g")
-      .selectAll("g")
-      .data(nodes)
-      .join("g")
+    node = node
+      .data(nodes, (d) => d.uuid)
+      .join((enter) => {
+        const g = enter
+          .append("g")
+          .attr("tabindex", 0)
+          .attr("role", "button");
+        g.append("circle");
+        g.append("text").attr("y", 4);
+        g.append("title");
+        // Click selects (d3-drag swallows the click after a real drag),
+        // double-click recenters. Keyboard: focus selects, Enter recenters.
+        g.on("click", (e, d) => showPanel(d));
+        g.on("dblclick", (e, d) => {
+          e.stopPropagation();
+          if (d.uuid !== center) load(d.uuid, true);
+        });
+        g.on("focus", (e, d) => showPanel(d));
+        g.on("keydown", (e, d) => {
+          if (e.key === "Enter" && d.uuid !== center) load(d.uuid, true);
+        });
+        g.call(drag);
+        return g;
+      })
       .attr("class", (d) => `node type-${d.type}` + (d.uuid === center ? " is-center" : "") + (d.uuid === selected ? " is-selected" : ""))
-      .attr("tabindex", 0)
-      .attr("role", "button")
       .attr("aria-label", (d) => `${cfg.labels[d.type] || d.type} ${nameOf(d)}`);
-    node.append("circle").attr("r", (d) => (d.uuid === center ? 13 : 8));
+    node.select("circle").attr("r", (d) => (d.uuid === center ? 13 : 8));
     node
-      .append("text")
+      .select("text")
       .attr("x", (d) => (d.uuid === center ? 17 : 12))
-      .attr("y", 4)
       .text((d) => nameOf(d));
-    node.append("title").text((d) => `${cfg.labels[d.type] || d.type}: ${nameOf(d)}`);
-    // Click selects (d3-drag swallows the click after a real drag), double-click
-    // recenters. Keyboard: focus selects, Enter recenters.
-    node.on("click", (e, d) => showPanel(d));
-    node.on("dblclick", (e, d) => {
-      e.stopPropagation();
-      if (d.uuid !== center) load(d.uuid, true);
-    });
-    node.on("focus", (e, d) => showPanel(d));
-    node.on("keydown", (e, d) => {
-      if (e.key === "Enter" && d.uuid !== center) load(d.uuid, true);
-    });
+    node.select("title").text((d) => `${cfg.labels[d.type] || d.type}: ${nameOf(d)}`);
 
-    simulation = d3
-      .forceSimulation(nodes)
-      .force("link", d3.forceLink(edges).id((d) => d.uuid).distance(110))
-      .force("charge", d3.forceManyBody().strength(-350))
-      .force("collide", d3.forceCollide(28))
-      .force("x", d3.forceX().strength(0.04))
-      .force("y", d3.forceY().strength(0.06));
-    const c = nodes.find((n) => n.uuid === center);
-    if (c) {
-      c.fx = 0;
-      c.fy = 0;
-    }
-    node.call(
-      d3
-        .drag()
-        .on("start", (e, d) => {
-          if (!e.active) simulation.alphaTarget(0.3).restart();
-          d.fx = d.x;
-          d.fy = d.y;
-        })
-        .on("drag", (e, d) => {
-          d.fx = e.x;
-          d.fy = e.y;
-        })
-        .on("end", (e, d) => {
-          if (!e.active) simulation.alphaTarget(0);
-          if (d.uuid !== center) {
-            d.fx = null;
-            d.fy = null;
-          }
-        })
-    );
-    simulation.on("tick", () => {
-      link
-        .selectAll("line")
-        .attr("x1", (d) => d.source.x)
-        .attr("y1", (d) => d.source.y)
-        .attr("x2", (d) => d.target.x)
-        .attr("y2", (d) => d.target.y);
-      link
-        .select("text")
-        .attr("x", (d) => (d.source.x + d.target.x) / 2)
-        .attr("y", (d) => (d.source.y + d.target.y) / 2 - 4);
-      node.attr("transform", (d) => `translate(${d.x},${d.y})`);
-    });
+    simulation.nodes(nodes);
+    simulation.force("link").links(edges);
+    ticked();
+    // Fixed layout with nothing new: nothing needs to move.
+    const free = nodes.some((d) => d.fx == null);
+    if (free) simulation.alpha(added.length ? 0.8 : 0.3).restart();
+    else simulation.stop();
 
     const shown = nodes.find((n) => n.uuid === selected) || nodes.find((n) => n.uuid === center);
     if (shown) showPanel(shown);
@@ -302,7 +435,6 @@
       (hiddenCount ? `, ${hiddenCount} hidden by the type filter` : "") +
       (data.truncated ? ". The graph was cut off at its size limit; lower the depth to see all of it." : ".");
 
-    const byId = new Map(nodes.map((n) => [n.uuid, n]));
     tableEl.innerHTML =
       "<table class='library'><thead><tr><th>From</th><th>Link</th><th>To</th></tr></thead><tbody>" +
       edges
