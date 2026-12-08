@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Relationship kinds{% endblock %}
+{% block content %}
+<div class="section-head">
+  <h1><span class="dot type-relationship"></span>Relationship kinds</h1>
+  <a class="button" href="{{ prefix }}/relationships">Relationships</a>
+</div>
+<p class="muted">Each kind links only certain types of element: a person is married to a person, an organization is located in a place. Built-in kinds can't change; add your own below, saying which types each end takes.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<table class="library">
+  <thead>
+    <tr><th>Kind</th><th>From</th><th></th><th>To</th><th class="right">In use</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for k in kinds %}
+    <tr>
+      <td><a href="{{ prefix }}/relationships?kind={{ k.name }}">{{ k.name }}</a>{% if not k.builtin %} <span class="muted">custom</span>{% endif %}{% if k.description %}<br><small class="muted">{{ k.description }}</small>{% endif %}</td>
+      <td>{{ k.from_types|join(", ") }}</td>
+      <td class="muted">{{ "—" if k.undirected else "→" }}</td>
+      <td>{{ k.to_types|join(", ") }}</td>
+      <td class="right">{{ k.count }}</td>
+      <td class="right nowrap">
+        {% if not k.builtin %}
+        <a href="{{ prefix }}/relationship-kinds?edit={{ k.name }}#kind-form">edit</a>
+        {% if not k.count %}
+        <form class="inline" method="post" action="{{ prefix }}/relationship-kinds/{{ k.name }}/delete">
+          <button class="link-button" onclick="return confirm('Delete the kind {{ k.name }}?')">delete</button>
+        </form>
+        {% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<section class="box" id="kind-form">
+  <h2>{{ "Change" if values.get("editing") else "Add" }} a custom kind</h2>
+  <form method="post" action="{{ prefix }}/relationship-kinds" class="edit">
+    <div class="field">
+      <label for="kind-name">Name <span class="req" aria-hidden="true">*</span></label>
+      <input id="kind-name" name="name" value="{{ values.get('name', '') }}" required placeholder="e.g. mentors"{% if values.get("editing") %} readonly{% endif %}>
+      <small class="muted">Saving the name of an existing custom kind changes it.</small>
+    </div>
+    <fieldset>
+      <legend>From (types allowed at the start)</legend>
+      {% for t in types %}<label><input type="checkbox" name="from_types" value="{{ t }}"{% if t in values.get("from_types", []) %} checked{% endif %}> <span class="dot type-{{ t }}"></span>{{ t }}</label> {% endfor %}
+    </fieldset>
+    <fieldset>
+      <legend>To (types allowed at the end)</legend>
+      {% for t in types %}<label><input type="checkbox" name="to_types" value="{{ t }}"{% if t in values.get("to_types", []) %} checked{% endif %}> <span class="dot type-{{ t }}"></span>{{ t }}</label> {% endfor %}
+      <br><small class="muted">Leave empty to use the same types as From.</small>
+    </fieldset>
+    <div class="field">
+      <label><input type="checkbox" name="undirected"{% if values.get("undirected") %} checked{% endif %}> Undirected (reads the same both ways, like married_to; both ends take the From types)</label>
+    </div>
+    <div class="field">
+      <label for="kind-description">Description</label>
+      <input id="kind-description" name="description" value="{{ values.get('description') or '' }}">
+    </div>
+    <div class="actions"><button class="primary">Save kind</button>{% if values.get("editing") %} <a href="{{ prefix }}/relationship-kinds">Cancel</a>{% endif %}</div>
+  </form>
+</section>
+{% endblock %}

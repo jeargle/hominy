@@ -85,6 +85,12 @@ nothing is fetched from a CDN.
   record) and links it to the one you're viewing, with a relationship or,
   on a project page, by adding it to the project.
 - **Create and edit forms** for every type, also usable without JavaScript.
+  When adding a relationship, the kind suggestions only list kinds that fit
+  the element's type, and once a kind is typed the element picker only
+  offers types that kind allows at the other end.
+- **Relationship kinds** (`/relationship-kinds`, linked from the
+  Relationships list): every kind with the types it links and how often
+  it's used. Add, change or delete custom kinds there.
 - **Search** (`/search`) across names and identifier values.
 - **Graph** (`/graph/<uuid>`): the connections around an element, inside
   one of its projects (a selector appears if it's in several). The graph of
@@ -166,12 +172,27 @@ Breaking a project rule raises `ProjectRuleError` (a kind of
 
 ### Relationships
 
-A `Relationship` links any two elements: `from_uuid`, `to_uuid`, a free-form
-`kind` (lowercased, spaces become underscores: `lives_at`, `works_for`,
-`parent_of`, `uses`, `knows`...) and optional `start_date`/`end_date`. Some
-kinds have no direction: `married_to`, `partner_of`, `sibling_of`,
+A `Relationship` links two elements: `from_uuid`, `to_uuid`, a `kind`
+(lowercased, spaces become underscores: `lives_at`, `works_for`,
+`parent_of`, `uses`, `knows`...) and optional `start_date`/`end_date`.
+
+Each kind links only certain types of element: a person can be
+`married_to` a person but not a place, and an organization is `located_in`
+a place, not the other way around. The built-in kinds and the types at each
+of their ends are in `KINDS` in `hominy.relationship.kinds`. Custom kinds
+are stored in the database, and say which types they link the same way:
+`create_relationship_kind(session, "mentors", ["person"], ["person"])`
+(`to_types` defaults to `from_types`), `update_relationship_kind` and
+`delete_relationship_kind` (only while unused) in `hominy.relationship.api`.
+A relationship whose kind isn't built in or custom, or whose ends don't fit
+its kind, is refused with `InvalidValueError`. Changing a relationship's
+dates or notes doesn't re-check it, so relationships saved before these
+rules stay editable.
+
+Some kinds have no direction: `married_to`, `partner_of`, `sibling_of`,
 `friend_of`, `knows`, `colleague_of`, `interacts_with` and `related_to`
-(`UNDIRECTED_KINDS` in `hominy.relationship.models`). Relationships of those
+(`UNDIRECTED_KINDS`), and custom kinds created with `undirected=True` (both
+ends then take the same types). Relationships of those
 kinds read `undirected: true`, the graph draws them without an arrow, and
 it doesn't matter which end is `from`. It's an
 element itself, so it can have notes, sources and data files. It isn't a
@@ -301,6 +322,11 @@ project or relationship needs `project_uuids` (a list with at least one
 project). A change that breaks a project rule gets a 422 response that says
 which. `GET /api/relationships` also takes
 `element=<uuid>` and `kind=`; `GET /api/identifiers` takes `kind=`.
+`GET /api/relationships/kinds` lists every relationship kind (built in and
+custom) with its `from_types` and `to_types`; `POST` there adds a custom
+kind, and `GET`/`PATCH`/`DELETE /api/relationships/kinds/<name>` read,
+change or delete one. A relationship whose kind doesn't allow its end
+types gets a 422 response.
 
 Also:
 

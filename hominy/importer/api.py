@@ -400,12 +400,18 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
                      "platform": "reddit", "person": "ruth"},
             ...
           },
+          "kinds": [
+            {"name": "mentors", "from_types": ["person"],
+             "to_types": ["person"], "undirected": false}
+          ],
           "relationships": [
             {"from": "ruth", "kind": "lived_in", "to": "pgh",
              "start_date": "1955-06-01", "notes": [...], "sources": [...]}
           ]
         }
 
+    ``kinds`` (optional) are custom relationship kinds the file uses; any
+    not in the database yet are added (kinds are shared by every project).
     Element keys are only used inside the file. Each element takes the fields
     of its type's ``*In`` schema, with references (``person``, ``platform``,
     ``organization``, ``webpage``, ``user_webpage``) given as keys. Every
@@ -418,7 +424,12 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
     """
     from hominy.identifier.api import create_identifier, lookup_identifier
     from hominy.project.api import create_project, request_projects
-    from hominy.relationship.api import create_relationship
+    from hominy.relationship.api import (
+        create_relationship,
+        create_relationship_kind,
+        delete_relationship_kind,
+        request_kind_rule,
+    )
 
     if isinstance(data, str | bytes):
         data = json.loads(data)
@@ -446,7 +457,11 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
         for source in values.get("sources", []):
             base.create_source(session, uuid, **_with_time(source))
 
+    new_kinds = []
     try:
+        for spec in data.get("kinds", []):
+            if request_kind_rule(session, spec["name"]) is None:
+                new_kinds.append(create_relationship_kind(session, **spec)["name"])
         for type_ in DATASET_TYPES:
             for key, spec in elements.items():
                 if spec["type"] != type_:
@@ -508,5 +523,7 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
     except Exception:
         # Don't leave half a data set behind.
         _delete_project_contents(session, project["uuid"])
+        for kind in new_kinds:
+            delete_relationship_kind(session, kind)
         raise
     return {"project_uuid": project["uuid"], "elements": uuids, "relationships": count}

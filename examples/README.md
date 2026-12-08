@@ -37,12 +37,15 @@ data sets, so there are two Chicago places, one in each project. Within a
 data set, identical identifiers are stored once.
 
 From Python, `hominy.importer.api.import_dataset(session, data)` loads a
-data set in this format; see its docstring.
+data set in this format; see its docstring. A data set can define custom
+relationship kinds in a `kinds` list (`name`, `from_types`, `to_types`,
+`undirected`); any not in the database yet are added.
 
 ## Relationship kinds used
 
-The kinds are free text in hominy. These data sets stick to a small
-vocabulary, grouped here by the kind of graph view that would use them:
+Every kind used here is built in (`hominy.relationship.kinds`), with the
+element types each end allows. Grouped by the kind of graph view that would
+use them:
 
 | Group    | Kinds (direction: from → to) |
 |----------|------------------------------|

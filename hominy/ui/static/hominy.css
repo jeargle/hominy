@@ -223,7 +223,7 @@ form.compact label input, form.compact label select { color: var(--text); }
 /* Picker */
 .picker { display: flex; flex-direction: column; gap: 0.3rem; }
 .pick-results { display: flex; flex-direction: column; max-height: 14rem; overflow-y: auto; }
-label.pick { display: block; padding: 0.15rem 0; color: var(--text); font-size: 0.95rem; }
+label.pick, form.compact label.pick { display: block; padding: 0.15rem 0; color: var(--text); font-size: 0.95rem; }
 
 /* Forms */
 form.edit { max-width: 40rem; display: flex; flex-direction: column; gap: 0.8rem; }

@@ -5,7 +5,7 @@
 <div class="field">
   {% if f.widget == "element" %}
   <span class="label">{{ f.label }}{% if f.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</span>
-  {% with field=f.name, current=names.get(value), label=f.label, scope=scope %}{% include "_picker.html" %}{% endwith %}
+  {% with field=f.name, current=names.get(value), label=f.label, scope=scope, end=f.pick_end or "", kind_id=(id_prefix ~ "-kind") if f.pick_end else "" %}{% include "_picker.html" %}{% endwith %}
   {% else %}
   <label for="{{ fid }}">{{ f.label }}{% if f.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
   {% if f.widget == "textarea" %}

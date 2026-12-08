@@ -4,30 +4,42 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import ForeignKey, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import ForeignKey, String, Text, select
+from sqlalchemy.orm import Mapped, Session, mapped_column, object_session, relationship
 
-from hominy.main.models import Element
+from hominy.main.models import Base, Element
+from hominy.relationship.kinds import KINDS, UNDIRECTED_KINDS, is_undirected
 
-#: Kinds with no direction: "A married_to B" says the same as "B married_to A".
-#: Relationships of these kinds are undirected (no arrow in the graph).
-UNDIRECTED_KINDS = frozenset(
-    {
-        "married_to",
-        "partner_of",
-        "sibling_of",
-        "friend_of",
-        "knows",
-        "colleague_of",
-        "interacts_with",
-        "related_to",
-    }
-)
+__all__ = [
+    "UNDIRECTED_KINDS",
+    "Relationship",
+    "RelationshipKind",
+    "is_undirected",
+    "undirected_kinds",
+]
 
 
-def is_undirected(kind: str | None) -> bool:
-    """Whether relationships of this kind have no direction."""
-    return kind in UNDIRECTED_KINDS
+class RelationshipKind(Base):
+    """A custom relationship kind: which element types it links, like the
+    built-in ones in ``hominy.relationship.kinds.KINDS``. ``from_types`` and
+    ``to_types`` are comma-separated element types."""
+
+    __tablename__ = "relationship_kind"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    from_types: Mapped[str] = mapped_column(String)
+    to_types: Mapped[str] = mapped_column(String)
+    undirected: Mapped[bool] = mapped_column(default=False)
+    description: Mapped[str | None] = mapped_column(Text)
+
+
+def undirected_kinds(session: Session) -> frozenset[str]:
+    """Every kind with no direction: built-in and custom."""
+    custom = session.scalars(
+        select(RelationshipKind.name).where(RelationshipKind.undirected)
+    )
+    return UNDIRECTED_KINDS | frozenset(custom)
 
 
 class Relationship(Element):
@@ -36,8 +48,10 @@ class Relationship(Element):
     person "parent_of" person, person "uses" identifier.
 
     Whether it has a direction depends only on its kind: the kinds in
-    ``UNDIRECTED_KINDS`` (married_to, sibling_of...) are undirected, and
-    which end is "from" doesn't matter for them.
+    ``UNDIRECTED_KINDS`` (married_to, sibling_of...) and custom kinds marked
+    undirected have no direction, and which end is "from" doesn't matter for
+    them. Which types each kind can link is in ``hominy.relationship.kinds``
+    (built-in) and ``RelationshipKind`` (custom).
 
     A Relationship is itself an Element, so it can carry notes, sources,
     data files and project membership like anything else.
@@ -73,7 +87,18 @@ class Relationship(Element):
 
     @property
     def undirected(self) -> bool:
-        return is_undirected(self.kind)
+        if self.kind in KINDS:
+            return KINDS[self.kind].undirected
+        session = object_session(self)
+        if session is None:
+            return False
+        return bool(
+            session.scalar(
+                select(RelationshipKind.undirected).where(
+                    RelationshipKind.name == self.kind
+                )
+            )
+        )
 
     __mapper_args__ = {
         "polymorphic_identity": "relationship",

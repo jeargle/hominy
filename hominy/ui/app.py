@@ -32,6 +32,7 @@ from hominy.main.api import NotFoundError
 from hominy.main.web import SessionDep
 from hominy.project import api as project_api
 from hominy.relationship import api as relationship_api
+from hominy.relationship import kinds as rel_kinds
 from hominy.ui import forms
 from hominy.ui.types import BY_PLURAL, BY_TYPE, TYPES, UIType
 
@@ -50,6 +51,7 @@ SCOPED_PAGES = {t.plural for t in TYPES if t.type != "project"} | {
     "graph",
     "pick",
     "elements",
+    "relationship-kinds",
 }
 
 
@@ -231,7 +233,8 @@ def relationships_context(session: Session, uuid: UUID) -> dict:
         "scope": ",".join(str(u) for u in element["project_uuids"]),
         "rows": rows,
         "names": names_for(session, [r["other_uuid"] for r in rows]),
-        "kinds": forms.relationship_kinds(session),
+        # Only the kinds this type of element can take part in.
+        "kinds": forms.kind_options(session, element["type"]),
     }
 
 
@@ -347,21 +350,44 @@ def search(
 
 @router.get("/pick")
 def pick(
-    request: Request, session: SessionDep, field: str, q: str = "", projects: str = ""
+    request: Request,
+    session: SessionDep,
+    field: str,
+    q: str = "",
+    projects: str = "",
+    kind: str = "",
+    end: str = "",
+    direction: str = "",
 ):
     """Search results as radio buttons named ``field``, for choosing any
     element in a form. ``projects`` (comma-separated UUIDs) limits them to
-    elements in those projects."""
+    elements in those projects. With a relationship ``kind``, only types
+    that kind allows at ``end`` ("from" or "to") are offered; ``direction``
+    (the relationship form's "from" = this → picked) can stand in for
+    ``end``."""
     scope = {_maybe_uuid(u) for u in projects.split(",") if u.strip()} - {None}
     if not scope and current_project(request):
         scope = {current_project_uuid(request)}
+    if not end and direction:
+        end = "to" if direction == "from" else "from"
+    rule = relationship_api.request_kind_rule(session, kind)
+    types = rule.end_types(end) if rule and end in ("from", "to") else None
     results = [
         e
         for e in search_results(session, q, limit=200)
         if e["type"] not in api.NOT_MEMBERS
         and (not scope or scope & set(e["project_uuids"]))
+        and (types is None or e["type"] in types)
     ]
-    return render(request, "_pick_results.html", field=field, results=results[:25])
+    return render(
+        request,
+        "_pick_results.html",
+        field=field,
+        q=q,
+        results=results[:25],
+        types=sorted(types) if types is not None else None,
+        kind=rel_kinds.clean_kind(kind) if kind else "",
+    )
 
 
 #
@@ -657,6 +683,75 @@ def remove_member(
 
 
 #
+# Relationship kinds
+#
+
+
+def _kinds_page(request: Request, session: Session, error=None, values=None):
+    return render(
+        request,
+        "kinds.html",
+        kinds=relationship_api.request_relationship_kind_list(session),
+        types=sorted(rel_kinds.ANY),
+        error=error,
+        values=values or {},
+    )
+
+
+@router.get("/relationship-kinds")
+def relationship_kinds(request: Request, session: SessionDep, edit: str = ""):
+    """Every relationship kind and the types it links; add or change
+    custom ones (``edit=<name>`` fills the form with one)."""
+    values = None
+    if edit:
+        rule = relationship_api.request_kind_rule(session, edit)
+        if rule is not None and not rule.builtin:
+            values = {
+                "name": rule.name,
+                "from_types": sorted(rule.from_types),
+                "to_types": sorted(rule.to_types),
+                "undirected": rule.undirected,
+                "description": rule.description,
+                "editing": True,
+            }
+    return _kinds_page(request, session, values=values)
+
+
+@router.post("/relationship-kinds")
+async def save_relationship_kind(request: Request, session: SessionDep):
+    """Add a custom kind, or change the custom kind with that name."""
+    form = await request.form()
+    name = rel_kinds.clean_kind(str(form.get("name", "")))
+    values = {
+        "from_types": [str(t) for t in form.getlist("from_types")],
+        "to_types": [str(t) for t in form.getlist("to_types")],
+        "undirected": form.get("undirected") == "on",
+        "description": str(form.get("description", "")).strip() or None,
+    }
+    try:
+        if relationship_api.request_kind_rule(session, name) is None:
+            relationship_api.create_relationship_kind(session, name=name, **values)
+        else:
+            relationship_api.update_relationship_kind(session, name, **values)
+    except FORM_ERRORS as e:
+        session.rollback()
+        return _kinds_page(
+            request, session, forms.error_message(e), dict(values, name=name)
+        )
+    return redirect(request, "/relationship-kinds")
+
+
+@router.post("/relationship-kinds/{name}/delete")
+def delete_relationship_kind(request: Request, session: SessionDep, name: str):
+    try:
+        relationship_api.delete_relationship_kind(session, name)
+    except FORM_ERRORS as e:
+        session.rollback()
+        return _kinds_page(request, session, forms.error_message(e))
+    return redirect(request, "/relationship-kinds")
+
+
+#
 # Library, detail, create, edit, delete for each type
 #
 
@@ -732,7 +827,10 @@ def _form_context(
         "link": link,
         "projects": projects or [],
         "scope": ",".join(str(u) for u in scope or []),
-        "kinds": forms.relationship_kinds(session),
+        # For the "add linked" relationship: kinds between the two types.
+        "kinds": forms.relationship_kinds(session, uitype.type, link["type"])
+        if link
+        else [],
         "names": {
             str(k): v
             for k, v in names_for(
@@ -850,17 +948,28 @@ async def create(request: Request, session: SessionDep, plural: str):
     if uitype.type not in api.NOT_MEMBERS:
         values["project_uuids"] = [project] if project else []
     try:
+        link_kind = str(form.get("link_kind", "")).strip()
+        link_outgoing = form.get("link_direction", "from") == "from"
+        if link_element and link_element["type"] != "project" and link_kind:
+            # Check the relationship before creating anything.
+            ends = (link_element["type"], uitype.type)
+            from_type, to_type = ends if link_outgoing else ends[::-1]
+            error = rel_kinds.kind_error(
+                relationship_api.request_kind_rule(session, link_kind),
+                rel_kinds.clean_kind(link_kind),
+                from_type,
+                to_type,
+            )
+            if error:
+                raise forms.InvalidValueError(error)
         record = uitype.create(session, **values)
         if link_element:
             # (Linked to a project: it's already in it.)
-            if link_element["type"] != "project" and (
-                kind := str(form.get("link_kind", "")).strip()
-            ):
-                outgoing = form.get("link_direction", "from") == "from"
+            if link_element["type"] != "project" and link_kind:
                 ends = (link_element["uuid"], record["uuid"])
-                from_uuid, to_uuid = ends if outgoing else ends[::-1]
+                from_uuid, to_uuid = ends if link_outgoing else ends[::-1]
                 relationship_api.create_relationship(
-                    session, from_uuid=from_uuid, to_uuid=to_uuid, kind=kind
+                    session, from_uuid=from_uuid, to_uuid=to_uuid, kind=link_kind
                 )
             return redirect(request, element_url(link_element))
         return redirect(request, element_url(record))
