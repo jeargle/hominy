@@ -3,7 +3,10 @@
 {% block content %}
 <div class="section-head">
   <h1><span class="dot type-{{ uitype.type }}"></span>{{ uitype.label_plural }}</h1>
-  <a class="button primary" href="{{ prefix }}/{{ uitype.plural }}/new">New {{ uitype.label.lower() }}</a>
+  <span>
+    {% if uitype.type == "relationship" %}<a class="button" href="{{ prefix }}/relationship-kinds">Kinds</a>{% endif %}
+    <a class="button primary" href="{{ prefix }}/{{ uitype.plural }}/new">New {{ uitype.label.lower() }}</a>
+  </span>
 </div>
 <p class="muted">{{ uitype.blurb }}</p>
 <form class="filters" action="{{ prefix }}/{{ uitype.plural }}" method="get"

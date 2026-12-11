@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, status
 
 from hominy.main.web import SessionDep, crud_router
 from hominy.relationship import api, schemas
@@ -29,6 +29,68 @@ def list_relationships(
     return api.request_relationships(
         session, q=q, element_uuid=element, kind=kind, limit=limit, offset=offset
     )
+
+
+@router.get(
+    "/relationships/kinds",
+    response_model=list[schemas.RelationshipKindRead],
+    tags=["relationships"],
+)
+def list_relationship_kinds(session: SessionDep):
+    """Every relationship kind, built-in and custom, with the element types
+    each one can link."""
+    return api.request_relationship_kind_list(session)
+
+
+@router.post(
+    "/relationships/kinds",
+    response_model=schemas.RelationshipKindRead,
+    status_code=status.HTTP_201_CREATED,
+    tags=["relationships"],
+)
+def create_relationship_kind(session: SessionDep, body: schemas.RelationshipKindIn):
+    """Add a custom kind: ``name``, ``from_types``, ``to_types`` (default:
+    the same), ``undirected``, ``description``."""
+    return api.create_relationship_kind(
+        session,
+        name=body.name or "",
+        from_types=body.from_types or [],
+        to_types=body.to_types,
+        undirected=bool(body.undirected),
+        description=body.description,
+    )
+
+
+@router.get(
+    "/relationships/kinds/{name}",
+    response_model=schemas.RelationshipKindRead,
+    tags=["relationships"],
+)
+def get_relationship_kind(session: SessionDep, name: str):
+    return api.request_relationship_kind(session, name)
+
+
+@router.patch(
+    "/relationships/kinds/{name}",
+    response_model=schemas.RelationshipKindRead,
+    tags=["relationships"],
+)
+def update_relationship_kind(
+    session: SessionDep, name: str, body: schemas.RelationshipKindIn
+):
+    """Change a custom kind. Its relationships must still fit."""
+    values = body.model_dump(exclude_unset=True, exclude={"name"})
+    return api.update_relationship_kind(session, name, **values)
+
+
+@router.delete(
+    "/relationships/kinds/{name}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["relationships"],
+)
+def delete_relationship_kind(session: SessionDep, name: str):
+    """Delete a custom kind no relationship uses."""
+    api.delete_relationship_kind(session, name)
 
 
 router.include_router(

@@ -28,21 +28,21 @@
           hx-post="{{ prefix }}/elements/{{ s.element_uuid }}/relationships" hx-target="#relationships" hx-swap="outerHTML">
       <div class="row">
         <label>Direction
-          <select name="direction">
+          <select name="direction" id="rel-direction">
             <option value="from">this → other</option>
             <option value="to">other → this</option>
           </select>
         </label>
-        <label>Kind <input name="kind" list="rel-kinds" required placeholder="e.g. knows"></label>
-        <datalist id="rel-kinds">{% for k in s.kinds %}<option value="{{ k }}">{% endfor %}</datalist>
+        <label>Kind <input name="kind" id="rel-kind" list="rel-kinds" required placeholder="e.g. knows"></label>
+        <datalist id="rel-kinds">{% for k, hint in s.kinds %}<option value="{{ k }}"{% if hint %} label="{{ hint }}"{% endif %}>{% endfor %}</datalist>
       </div>
       <span class="label">Other element</span>
-      {% with field="other_uuid", current=none, label="the other element", scope=s.scope %}{% include "_picker.html" %}{% endwith %}
+      {% with field="other_uuid", current=none, label="the other element", scope=s.scope, kind_id="rel-kind", direction_id="rel-direction" %}{% include "_picker.html" %}{% endwith %}
       <div class="row">
         <label>Start <input type="date" name="start_date"></label>
         <label>End <input type="date" name="end_date"></label>
       </div>
-      <button>Add relationship</button>
+      <button>Add relationship</button> <a class="muted" href="{{ prefix }}/relationship-kinds">Kinds and the types they link</a>
     </form>
   </details>
 </section>

@@ -3,7 +3,7 @@
 from datetime import date
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from hominy.main.schemas import ElementIn, ElementRead, RefUUID
 
@@ -33,3 +33,27 @@ class RelationshipRead(ElementRead):
     )
     start_date: date | None
     end_date: date | None
+
+
+class RelationshipKindIn(BaseModel):
+    name: str | None = Field(None, description="e.g. mentors (create only)")
+    from_types: list[str] | None = Field(
+        None, description="Element types allowed at the from end, e.g. [person]"
+    )
+    to_types: list[str] | None = Field(
+        None, description="Types allowed at the to end (default: from_types)"
+    )
+    undirected: bool | None = Field(
+        None, description="No direction: both ends take the same types"
+    )
+    description: str | None = None
+
+
+class RelationshipKindRead(BaseModel):
+    name: str
+    from_types: list[str]
+    to_types: list[str]
+    undirected: bool
+    builtin: bool = Field(description="Built in (can't change) or custom")
+    description: str | None
+    count: int = Field(description="Relationships of this kind")

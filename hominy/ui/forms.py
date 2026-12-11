@@ -13,23 +13,9 @@ from sqlalchemy.orm import Session
 from hominy.identifier.models import KNOWN_KINDS
 from hominy.main.api import InvalidValueError
 from hominy.main.models import Element
-from hominy.relationship.api import request_relationship_kinds
+from hominy.relationship import kinds as rel_kinds
+from hominy.relationship.api import kind_rules
 from hominy.ui.types import BY_TYPE, UIType, type_of_model
-
-#: Suggested relationship kinds, offered alongside the ones already in use.
-COMMON_KINDS = (
-    "knows",
-    "related_to",
-    "parent_of",
-    "sibling_of",
-    "married_to",
-    "member_of",
-    "works_for",
-    "lives_at",
-    "located_at",
-    "uses",
-    "owns",
-)
 
 #: Most fields are free text; these get other widgets.
 TEXTAREAS = {"description"}
@@ -47,6 +33,9 @@ class FormField:
     options: list[tuple[str, str]] = field(default_factory=list)  # select
     suggestions: list[str] = field(default_factory=list)  # datalist
     target_type: str | None = None  # select: element type of the options
+    #: element: the relationship end ("from"/"to") the picked element fills;
+    #: the picker then only offers types the chosen kind allows there.
+    pick_end: str | None = None
     step: str | None = None  # number
 
 
@@ -64,8 +53,40 @@ def _label(name: str) -> str:
     return name.removesuffix("_uuid").replace("_", " ").capitalize()
 
 
-def relationship_kinds(session: Session) -> list[str]:
-    return sorted(set(COMMON_KINDS) | set(request_relationship_kinds(session)))
+def relationship_kinds(
+    session: Session, this_type: str | None = None, other_type: str | None = None
+) -> list[str]:
+    """Kinds to suggest, built-in and custom: those an element of
+    ``this_type`` can take part in (with ``other_type`` at the other end,
+    if given), or all of them without ``this_type``."""
+    rules = kind_rules(session)
+    if this_type is None:
+        return sorted(rules)
+    return rel_kinds.kind_names_for(rules, this_type, other_type)
+
+
+def kind_options(session: Session, this_type: str) -> list[tuple[str, str]]:
+    """``(kind, hint)`` suggestions for an element of ``this_type``, the
+    hint saying which way the kind goes and what's at the other end,
+    e.g. ``("parent_of", "this → person")``."""
+    rules = kind_rules(session)
+    options = []
+    for k in rel_kinds.kinds_for(rules, this_type):
+        rule = rules[k["kind"]]
+        if rule.undirected:
+            hint = f"this — {_type_list(rule.to_types)}"
+        elif k["direction"] == "from":
+            hint = f"this → {_type_list(rule.to_types)}"
+        else:
+            hint = f"{_type_list(rule.from_types)} → this"
+        options.append((k["kind"], hint))
+    return options
+
+
+def _type_list(types) -> str:
+    if set(types) == rel_kinds.ANY:
+        return "anything"
+    return ", ".join(sorted(types))
 
 
 def form_fields(
@@ -117,6 +138,8 @@ def form_fields(
         if uitype.type == "relationship" and name == "kind":
             f.suggestions = relationship_kinds(session)
             f.help = None
+        if uitype.type == "relationship" and name in ("from_uuid", "to_uuid"):
+            f.pick_end = name.removesuffix("_uuid")
         fields.append(f)
     # Description last: it's the longest.
     fields.sort(key=lambda f: f.name == "description")
@@ -180,7 +203,8 @@ def parse_datetime(value) -> dt.datetime | None:
     return parsed
 
 
-#: Default relationship for the "add linked" dialog:
+#: Default relationship for the "add linked" dialog (each one allowed by
+#: ``hominy.relationship.kinds``):
 #: (new type, viewed type) -> (kind, direction). Direction "to" means
 #: new --kind--> viewed; "from" means viewed --kind--> new.
 LINK_DEFAULTS = {

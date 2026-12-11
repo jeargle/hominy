@@ -523,7 +523,7 @@ def request_graph(
     Expansion stops once ``max_nodes`` is reached.
     """
     from hominy.project.models import Project, project_element
-    from hominy.relationship.models import Relationship, is_undirected
+    from hominy.relationship.models import Relationship, undirected_kinds
 
     center = get_element(session, Element, uuid)
     if isinstance(center, Relationship):
@@ -598,6 +598,7 @@ def request_graph(
         }
         for i, d in sorted(depths.items(), key=lambda item: (item[1], item[0]))
     ]
+    undirected = undirected_kinds(session)
     return {
         "center": center.uuid,
         "project": project.uuid if project is not None else None,
@@ -608,7 +609,7 @@ def request_graph(
                 "target": objs[b].uuid,
                 "kind": kind,
                 "uuid": rel_uuids.get(rel_id),
-                "undirected": rel_id is not None and is_undirected(kind),
+                "undirected": rel_id is not None and kind in undirected,
             }
             for a, b, kind, rel_id in edges.values()
         ],
