@@ -195,6 +195,10 @@ table.library th, table.library td {
 }
 table.library th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
 .box table.library { background: transparent; margin-bottom: 0.6rem; }
+/* Wide tables scroll sideways inside their box instead of spilling out (#57). */
+.table-scroll { overflow-x: auto; margin-bottom: 0.6rem; }
+.table-scroll table.library { margin-bottom: 0; }
+table.relationships td { overflow-wrap: break-word; }
 .pager { display: flex; gap: 1rem; margin-top: 0.8rem; align-items: center; }
 .crumbs { margin: 0; color: var(--muted); font-size: 0.9rem; }
 .kind {
@@ -258,7 +262,13 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
   width: 100%; height: 68vh; min-height: 420px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
 }
-.graph-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem 1rem; }
+.graph-panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem 1rem;
+  /* Same height as the graph, scrolling inside, so selecting a node never
+     resizes the row or moves the status line below it (#58). */
+  height: 68vh; min-height: 420px; overflow-y: auto; overscroll-behavior: contain;
+}
+@media (max-width: 800px) { .graph-panel { height: auto; min-height: 0; max-height: 60vh; } }
 .graph-panel h2 { overflow-wrap: anywhere; }
 #graph .edge line { stroke: var(--edge); stroke-width: 1.5px; }
 #graph .edge line.hit { stroke: transparent; stroke-width: 12px; }
