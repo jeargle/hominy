@@ -107,9 +107,31 @@
     draw();
   }
 
-  async function showPanel(node) {
+  // Element details (description, URL) for the side panel, fetched once per
+  // element so re-selecting a node renders straight away.
+  const details = new Map();
+  async function fetchDetails(uuid) {
+    if (!details.has(uuid)) {
+      const response = await fetch(`/api/elements/${uuid}`);
+      details.set(uuid, response.ok ? await response.json() : {});
+    }
+    return details.get(uuid);
+  }
+
+  let panelFor = null; // uuid of the node the panel currently shows
+
+  // Show a node in the side panel. Pressing a node fires both focus and
+  // click, so a second call for the node already shown does nothing unless
+  // `refresh` is set (after a redraw, when its connections may change). The
+  // panel is rendered once, after the details arrive, so it never shows a
+  // half-filled state.
+  async function showPanel(node, refresh = false) {
+    if (!refresh && node.uuid === selected && panelFor === node.uuid) return;
     selected = node.uuid;
     svg.selectAll(".node").classed("is-selected", (d) => d.uuid === selected);
+    const el = await fetchDetails(node.uuid);
+    if (selected !== node.uuid) return; // another node was picked meanwhile
+    panelFor = node.uuid;
     const label = cfg.labels[node.type] || node.type;
     const isCenter = node.uuid === center;
     const byId = new Map(visible.nodes.map((n) => [n.uuid, n]));
@@ -130,12 +152,14 @@
       `<p><span class="dot type-${esc(node.type)}"></span>${esc(label)}` +
       (isCenter ? " · center" : "") +
       `</p><h2>${esc(nameOf(node))}</h2>` +
-      `<div id="panel-extra"></div>` +
+      (el.url ? `<p class="break"><a href="${esc(el.url)}" rel="noreferrer noopener" target="_blank">${esc(el.url)}</a></p>` : "") +
+      (el.description ? `<p class="pre">${esc(el.description)}</p>` : "") +
       `<p><a class="button" href="${urlFor(node)}">Open details</a>` +
       (isCenter ? "" : ` <button type="button" id="recenter">Center here</button>`) +
       `</p>` +
       (links.length ? `<h3>Connections shown</h3><ul class="plain">${links.join("")}</ul>` : "") +
       `<p class="muted">Click a node to see it here, double-click to center on it, drag to move it. Click a labelled line to open that relationship.</p>`;
+    panel.scrollTop = 0;
     const btn = document.getElementById("recenter");
     if (btn) btn.addEventListener("click", () => load(node.uuid, true));
     panel.querySelectorAll("[data-select]").forEach((a) =>
@@ -145,15 +169,6 @@
         if (n) showPanel(n);
       })
     );
-    // Fill in the element's description and URL.
-    const uuid = node.uuid;
-    const response = await fetch(`/api/elements/${uuid}`);
-    const extra = document.getElementById("panel-extra");
-    if (!response.ok || selected !== uuid || !extra) return;
-    const el = await response.json();
-    extra.innerHTML =
-      (el.url ? `<p class="break"><a href="${esc(el.url)}" rel="noreferrer noopener" target="_blank">${esc(el.url)}</a></p>` : "") +
-      (el.description ? `<p class="pre">${esc(el.description)}</p>` : "");
   }
 
   // Node objects live across redraws, keyed by uuid, so a node keeps its
@@ -427,7 +442,7 @@
     else simulation.stop();
 
     const shown = nodes.find((n) => n.uuid === selected) || nodes.find((n) => n.uuid === center);
-    if (shown) showPanel(shown);
+    if (shown) showPanel(shown, true);
 
     const hiddenCount = data.nodes.length - nodes.length;
     statusEl.textContent =
