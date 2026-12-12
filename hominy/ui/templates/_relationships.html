@@ -2,15 +2,16 @@
   <h2>Relationships <span class="muted">{{ s.rows|length }}</span></h2>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   {% if s.rows %}
-  <table class="library">
+  <div class="table-scroll">
+  <table class="library relationships">
     <tbody>
       {% for row in s.rows %}{% set rel = row.rel %}{% set other = s.names.get(row.other_uuid) %}
       <tr>
-        <td class="nowrap">{% if row.outgoing %}this{% else %}<span class="dot type-{{ other.type if other else '' }}"></span><a href="{{ element_url(other) }}">{{ label_of(other) }}</a>{% endif %}</td>
+        <td>{% if row.outgoing %}this{% else %}<span class="dot type-{{ other.type if other else '' }}"></span><a href="{{ element_url(other) }}">{{ label_of(other) }}</a>{% endif %}</td>
         <td class="nowrap"><a class="kind" href="{{ element_url(rel) }}" title="Open relationship">{{ rel.kind }}</a></td>
-        <td class="nowrap">{% if row.outgoing %}<span class="dot type-{{ other.type if other else '' }}"></span><a href="{{ element_url(other) }}">{{ label_of(other) }}</a>{% else %}this{% endif %}</td>
-        <td class="muted nowrap">{% if rel.start_date or rel.end_date %}{{ rel.start_date or "?" }} – {{ rel.end_date or "" }}{% endif %}</td>
-        <td class="right">
+        <td>{% if row.outgoing %}<span class="dot type-{{ other.type if other else '' }}"></span><a href="{{ element_url(other) }}">{{ label_of(other) }}</a>{% else %}this{% endif %}</td>
+        <td class="muted dates">{% if rel.start_date or rel.end_date %}<span class="nowrap">{{ rel.start_date or "?" }} –</span> <span class="nowrap">{{ rel.end_date or "" }}</span>{% endif %}</td>
+        <td class="right nowrap">
           <form class="inline" method="post" action="{{ prefix }}/elements/{{ s.element_uuid }}/relationships/{{ rel.uuid }}/delete"
                 hx-post="{{ prefix }}/elements/{{ s.element_uuid }}/relationships/{{ rel.uuid }}/delete" hx-target="#relationships" hx-swap="outerHTML"
                 hx-confirm="Delete this relationship?">
@@ -21,6 +22,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% endif %}
   <details{% if error %} open{% endif %}>
     <summary>Add a relationship</summary>
