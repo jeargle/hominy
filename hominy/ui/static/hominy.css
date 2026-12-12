@@ -90,6 +90,11 @@ code { font-size: 0.85em; }
 .topbar nav a { color: var(--muted); }
 .topbar nav a[aria-current="page"] { color: var(--text); font-weight: 600; }
 .topsearch input { width: 16rem; }
+.usermenu { display: flex; gap: 0.7rem; align-items: center; }
+.usermenu a { color: var(--muted); }
+.usermenu a[aria-current="page"] { color: var(--text); font-weight: 600; }
+.box.login { max-width: 24rem; margin: 3rem auto; }
+.message { color: var(--accent); }
 
 main { max-width: 1200px; margin: 0 auto; padding: 1.2rem 1.5rem 3rem; }
 

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Your account{% endblock %}
+{% block content %}
+<h1>{{ user.username }}</h1>
+<p class="muted">{{ "The admin account. " if user.is_admin }}Logged in since you last entered your password; you're logged out after a while without using hominy.</p>
+{% if message %}<p class="message" role="status">{{ message }}</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<section class="box">
+  <h2>Change your password</h2>
+  <form method="post" action="/account/password" class="edit">
+    <div class="field">
+      <label for="pw-current">Current password</label>
+      <input id="pw-current" name="current" type="password" autocomplete="current-password" required>
+    </div>
+    <div class="field">
+      <label for="pw-new">New password</label>
+      <input id="pw-new" name="new" type="password" autocomplete="new-password" minlength="8" required>
+    </div>
+    <div class="field">
+      <label for="pw-confirm">New password again</label>
+      <input id="pw-confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required>
+    </div>
+    <p class="muted">At least 8 characters. Your other logged-in browsers are logged out.</p>
+    <button class="primary">Change password</button>
+  </form>
+</section>
+{% endblock %}

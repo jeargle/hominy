@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<p class="muted">Everyone listed here can log in and see everything in hominy. Only the admin can add, delete or reset users, and the admin account can't be deleted.</p>
+{% if message %}<p class="message" role="status">{{ message }}</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<table class="library">
+  <thead><tr><th>Username</th><th>Added</th><th>New password</th><th></th></tr></thead>
+  <tbody>
+    {% for u in users %}
+    <tr>
+      <td>{{ u.username }}{% if u.is_admin %} <span class="muted">admin</span>{% endif %}</td>
+      <td>{{ u.created_at|datetime }}</td>
+      <td>
+        {% if u.is_admin %}
+        <a href="/account">change on your account page</a>
+        {% else %}
+        <form class="inline" method="post" action="/users/{{ u.id }}/password">
+          <input name="password" type="password" autocomplete="new-password" minlength="8" required aria-label="New password for {{ u.username }}">
+          <button class="small">Set</button>
+        </form>
+        {% endif %}
+      </td>
+      <td class="right">
+        {% if not u.is_admin %}
+        <form class="inline" method="post" action="/users/{{ u.id }}/delete">
+          <button class="link-button" onclick="return confirm('Delete the user {{ u.username }}?')">delete</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<section class="box">
+  <h2>Add a user</h2>
+  <form method="post" action="/users" class="edit">
+    <div class="field">
+      <label for="user-name">Username</label>
+      <input id="user-name" name="username" value="{{ username or '' }}" autocomplete="off" autocapitalize="none" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}">
+      <small class="muted">Letters, digits, '.', '_' and '-'; stored in lowercase.</small>
+    </div>
+    <div class="field">
+      <label for="user-password">Password</label>
+      <input id="user-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+      <small class="muted">At least 8 characters. They can change it on their account page.</small>
+    </div>
+    <button class="primary">Add user</button>
+  </form>
+</section>
+{% endblock %}

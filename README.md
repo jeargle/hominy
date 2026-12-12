@@ -32,13 +32,14 @@ Then, from the repository root:
 ```sh
 uv sync                        # creates .venv and installs Python 3.12 if needed
 uv run alembic upgrade head    # creates/updates ./hominy.db
+uv run hominy-admin            # creates the admin account (asks for a password)
 uv run hominy-seed             # optional: load a few sample records
 uv run hominy-example all      # optional: load the example networks
 uv run uvicorn hominy.main.app:app --reload
 ```
 
 Open http://127.0.0.1:8000/ for the web interface, or
-http://127.0.0.1:8000/docs for interactive API docs.
+http://127.0.0.1:8000/docs for interactive API docs, and log in as `admin`.
 
 Upgrading an existing database from 0.2 (`uv run alembic upgrade head`)
 moves place and person links into relationships, turns webpages used by
@@ -48,6 +49,35 @@ new data.
 
 The database location comes from `HOMINY_DATABASE_URL`
 (default `sqlite:///hominy.db`, relative to where you run the commands).
+
+## Users and logging in
+
+Only known users can use hominy: every page, the API and its docs need a
+login (static files and the login page itself don't). Once logged in, a
+user sees everything.
+
+- **The admin account** (`admin`) is created by `uv run hominy-admin`, which
+  asks for its password (or reads it from standard input with
+  `--password-stdin`). Running it again sets a new password, which also
+  logs the admin out everywhere: that's the way back in if it's forgotten.
+  The admin can't be deleted.
+- **Other users** are added by the admin on the **Users** page (`/users`),
+  with a username (lowercase letters, digits, `.`, `_`, `-`) and a password
+  of at least 8 characters. The admin can also give a user a new password
+  or delete them there; both log that user out.
+- **Your account** (`/account`, your name in the top bar) changes your own
+  password, logging out your other browsers. **Log out** is in the top bar.
+- **Logins expire** after `HOMINY_SESSION_MINUTES` (default 60) minutes
+  without a request. Each login is a random token in an HTTP-only cookie;
+  the database keeps only its SHA-256, and passwords are hashed with scrypt.
+- **Scripts using the HTTP API** send HTTP Basic credentials instead
+  (`curl -u name:password ...`). An API request without a login gets a 401.
+  Python scripts that open `SessionLocal` themselves go straight to the
+  database and need no login.
+
+The same functions are in `hominy.user.api`: `create_user`, `authenticate`,
+`set_password`, `change_password`, `delete_user`, `set_admin_password`,
+`request_users`, and `start_login`/`user_for_token`/`end_login` for logins.
 
 ## Web interface
 
@@ -350,7 +380,7 @@ Also:
   parameters:
 
   ```sh
-  curl --data-binary @report_jdoe_simple.json \
+  curl -u admin --data-binary @report_jdoe_simple.json \
       "http://127.0.0.1:8000/api/import/maigret?project=<uuid>"
   ```
 
@@ -373,6 +403,7 @@ hominy/
   project/       Project
   datafile/      DataFile
   importer/      Sherlock and Maigret import (api.py, app.py; no models)
+  user/          users, logins, login pages (web.py), hominy-admin (cli.py)
   ui/            web interface: app.py (page routes), types.py, forms.py,
                  templates/, static/ (CSS, graph.js, vendored HTMX and d3)
 examples/        example data sets (fictional networks), see examples/README.md

@@ -10,7 +10,8 @@ Routes are thin wrappers around the CRUD functions in each package's
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, Query, status
+from fastapi import APIRouter, Depends, FastAPI, Query, status
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 
 from hominy.datafile.app import router as datafile_router
@@ -25,6 +26,8 @@ from hominy.project.app import router as project_router
 from hominy.relationship.app import router as relationship_router
 from hominy.ui.app import STATIC_DIR, ProjectScope
 from hominy.ui.app import router as ui_router
+from hominy.user.web import add_auth_handlers, public_router, require_user
+from hominy.user.web import router as user_router
 from hominy.webpage.app import router as webpage_router
 
 #
@@ -154,8 +157,29 @@ app = FastAPI(
     title="hominy",
     description="Simple OSINT database for people, online accounts, and organizations.",
     version="0.4.0",
+    # Served below, behind the login like everything else.
+    docs_url=None,
+    openapi_url=None,
+    redoc_url=None,
 )
 add_error_handlers(app)
+add_auth_handlers(app)
+
+#: Everything but logging in needs a logged-in user (or HTTP Basic auth).
+LOGGED_IN = [Depends(require_user)]
+
+app.include_router(public_router)
+
+
+@app.get("/openapi.json", include_in_schema=False, dependencies=LOGGED_IN)
+def openapi():
+    return app.openapi()
+
+
+@app.get("/docs", include_in_schema=False, dependencies=LOGGED_IN)
+def docs():
+    return get_swagger_ui_html(openapi_url="/openapi.json", title="hominy API")
+
 
 api_router = APIRouter(prefix="/api")
 for router in [
@@ -173,10 +197,11 @@ for router in [
     sources_router,
 ]:
     api_router.include_router(router)
-app.include_router(api_router)
+app.include_router(api_router, dependencies=LOGGED_IN)
+app.include_router(user_router, dependencies=LOGGED_IN)
 
 
 # The web UI. Its routes include catch-alls like /{plural}, so it goes last.
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-app.include_router(ui_router)
+app.include_router(ui_router, dependencies=LOGGED_IN)
 app.add_middleware(ProjectScope)
