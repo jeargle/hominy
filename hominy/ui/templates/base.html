@@ -12,7 +12,8 @@
   <header class="topbar">
     <a class="brand" href="/">hominy</a>
     <nav>
-      {% if current_project %}
+      {% if not request.state.user %}
+      {% elif current_project %}
         <a class="current-project" href="{{ prefix }}"{% if record is defined and record.uuid == current_project.uuid %} aria-current="page"{% endif %}>{{ label_of(current_project) }}</a>
         {% for t in TYPES if t.type != "project" %}
         <a href="{{ prefix }}/{{ t.plural }}"{% if uitype is defined and uitype.type == t.type %} aria-current="page"{% endif %}>{{ t.label_plural }}</a>
@@ -22,9 +23,17 @@
         <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Projects</a>
       {% endif %}
     </nav>
+    {% set user = request.state.user %}
+    {% if user %}
     <form class="topsearch" action="{{ prefix }}/search" method="get" role="search">
       <input type="search" name="q" placeholder="{{ 'Search this project' if current_project else 'Search all projects' }}" aria-label="Search" value="{{ q if q is defined and request.url.path.endswith('/search') else '' }}">
     </form>
+    <div class="usermenu">
+      {% if user.is_admin %}<a href="/users"{% if request.url.path == "/users" %} aria-current="page"{% endif %}>Users</a>{% endif %}
+      <a href="/account"{% if request.url.path == "/account" %} aria-current="page"{% endif %}>{{ user.username }}</a>
+      <form class="inline" method="post" action="/logout"><button class="small">Log out</button></form>
+    </div>
+    {% endif %}
   </header>
   <main>
     {% block content %}{% endblock %}

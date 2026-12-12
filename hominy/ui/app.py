@@ -67,7 +67,11 @@ class ProjectScope:
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and (m := PROJECT_PATH.match(scope["path"])):
             rest = m.group(2) or ""
-            state = dict(scope.get("state") or {}, project_uuid=m.group(1))
+            state = dict(
+                scope.get("state") or {},
+                project_uuid=m.group(1),
+                original_path=scope["path"],
+            )
             scope = dict(scope, state=state)
             if rest.split("/")[1:2] and rest.split("/")[1] in SCOPED_PAGES:
                 scope["path"] = rest
