@@ -54,6 +54,7 @@ def test_maigret_simple(session):
     assert source["retrieved_at"] == when
     assert source["confidence"] == 0.7
     assert "Maigret" in source["description"]
+    assert source["method"] == "import:maigret"
     assert "fullname=Jane Doe" in source["description"]
 
     platforms = {p["name"]: p for p in request_platforms(session)}

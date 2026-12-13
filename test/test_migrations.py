@@ -210,3 +210,34 @@ def test_migration_warns_about_shadowed_kinds(tmp_path, caplog):
     with caplog.at_level("WARNING"):
         command.upgrade(config, "head")
     assert "custom relationship kind 'attended' is now built in" in caplog.text
+
+
+def test_migration_sets_importer_source_method(tmp_path):
+    db_path = tmp_path / "m.db"
+    config = _config(db_path)
+    command.upgrade(config, "5e7a1c9d2b40")
+    db = sqlite3.connect(db_path)
+    _insert_element(db, 1, "person", "jd")
+    db.execute("INSERT INTO person (id) VALUES (1)")
+    db.executemany(
+        "INSERT INTO source (id, element_id, description, created_at)"
+        " VALUES (?, 1, ?, '2026-01-01')",
+        [
+            (1, "Found by Maigret (fullname=JD)"),
+            (2, "Found by Sherlock"),
+            (3, "From the newspaper"),
+        ],
+    )
+    db.commit()
+    db.close()
+
+    command.upgrade(config, "head")
+    db = sqlite3.connect(db_path)
+    rows = db.execute("SELECT id, method, quote FROM source ORDER BY id").fetchall()
+    assert rows == [
+        (1, "import:maigret", None),
+        (2, "import:sherlock", None),
+        (3, None, None),
+    ]
+    db.close()
+    command.downgrade(config, "5e7a1c9d2b40")

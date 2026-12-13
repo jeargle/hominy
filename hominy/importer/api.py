@@ -111,6 +111,7 @@ class _Import:
             retrieved_at=self.retrieved_at,
             confidence=self.confidence,
             description=description,
+            method=f"import:{self.tool.lower()}",
         )
         self.accounts.append(account)
         self.touched += [platform, identifier, account]

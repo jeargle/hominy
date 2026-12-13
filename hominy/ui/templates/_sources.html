@@ -4,10 +4,12 @@
   {% for src in s.sources %}
   <div class="source">
     {% if src.url %}<a href="{{ src.url }}" rel="noreferrer noopener" target="_blank" class="break">{{ src.url }}</a>{% endif %}
+    {% if src.quote %}<blockquote class="pre">{{ src.quote }}</blockquote>{% endif %}
     {% if src.description %}<p class="pre">{{ src.description }}</p>{% endif %}
     <div class="note-meta muted">
       {% if src.retrieved_at %}retrieved {{ src.retrieved_at|datetime }}{% endif %}
       {% if src.confidence is not none %}· confidence {{ "%.2f"|format(src.confidence) }}{% endif %}
+      {% if src.method %}· <span class="kind">{{ src.method }}</span>{% endif %}
       {% if src.datafile_uuid %}{% set f = s.names.get(src.datafile_uuid) %}· <a href="{{ element_url(f) if f else '#' }}">{{ label_of(f) }}</a>{% endif %}
       <form class="inline" method="post" action="{{ prefix }}/elements/{{ s.element_uuid }}/sources/{{ src.id }}/delete"
             hx-post="{{ prefix }}/elements/{{ s.element_uuid }}/sources/{{ src.id }}/delete" hx-target="#sources" hx-swap="outerHTML"
@@ -31,6 +33,13 @@
         </select>
       </label>
       {% endif %}
+      <label>Quote <textarea name="quote" rows="2" placeholder="The exact supporting text"></textarea></label>
+      <label>Method <input name="method" maxlength="64" list="source-methods" placeholder="manual"></label>
+      <datalist id="source-methods">
+        <option value="manual"></option>
+        <option value="import:maigret"></option>
+        <option value="import:sherlock"></option>
+      </datalist>
       <label>Description <textarea name="description" rows="2"></textarea></label>
       <button>Add source</button>
     </form>

@@ -692,7 +692,8 @@ def create_source(session: Session, element_uuid: UUID | str, **values) -> dict:
 
     Keyword arguments are the fields of ``SourceIn``: ``url``,
     ``retrieved_at`` (aware datetime), ``confidence`` (0 to 1),
-    ``datafile_uuid`` and ``description``.
+    ``datafile_uuid``, ``description``, ``quote`` (the exact supporting
+    text) and ``method`` (how it was obtained, e.g. ``manual``).
     """
     element = get_element(session, Element, element_uuid)
     source = Source()

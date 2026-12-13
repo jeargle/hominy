@@ -260,6 +260,11 @@ def test_sources(client):
 
     patched = client.patch(f"/api/sources/{source['id']}", json={"confidence": 0.2})
     assert patched.json()["confidence"] == 0.2
+    patched = client.patch(
+        f"/api/sources/{source['id']}",
+        json={"quote": "jd lives in Austin", "method": "manual"},
+    ).json()
+    assert (patched["quote"], patched["method"]) == ("jd lives in Austin", "manual")
     assert client.post(sources_url, json={"confidence": 2}).status_code == 422
     assert client.delete(f"/api/sources/{source['id']}").status_code == 204
     assert client.get(f"/api/sources/{source['id']}").status_code == 404

@@ -81,6 +81,13 @@ class SourceIn(BaseModel):
     confidence: float | None = Field(None, ge=0, le=1)
     datafile_uuid: UUID | None = None
     description: str | None = None
+    quote: str | None = Field(None, description="The exact supporting text")
+    method: str | None = Field(
+        None,
+        max_length=64,
+        description="How the fact was obtained: manual, import:maigret, "
+        "mining:regex-email...",
+    )
 
 
 class SourceRead(BaseModel):
@@ -93,6 +100,8 @@ class SourceRead(BaseModel):
     confidence: float | None
     datafile_uuid: RefUUID = Field(None, validation_alias="datafile")
     description: str | None
+    quote: str | None = None
+    method: str | None = None
     created_at: datetime
 
 

@@ -595,6 +595,19 @@ def test_sources_section(client, session, sample, project):
     assert "2024-03-01 12:30 UTC" in section and "0.80" in section
     source = request_sources(session, uses)[0]
     assert source["datafile_uuid"] == datafile["uuid"]
+    assert source["method"] == "manual"  # the default for the form
+
+    quoted = client.post(
+        f"/elements/{uses}/sources",
+        data={"quote": "Email me at jd@example.com", "method": "mining:regex-email"},
+        headers=HX,
+    ).text
+    assert "<blockquote" in quoted and "Email me at jd@example.com" in quoted
+    assert "mining:regex-email" in quoted
+    client.post(
+        f"/elements/{uses}/sources/{request_sources(session, uses)[1]['id']}/delete",
+        headers=HX,
+    )
 
     bad = client.post(f"/elements/{uses}/sources", data={"confidence": "3"}, headers=HX)
     assert 'role="alert"' in bad.text

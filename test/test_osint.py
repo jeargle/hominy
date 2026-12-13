@@ -198,11 +198,26 @@ def test_sources(session, project):
     with pytest.raises(ValidationError):  # naive datetimes are ambiguous
         create_source(session, person["uuid"], retrieved_at=datetime(2026, 1, 1))
 
+    assert (source["quote"], source["method"]) == (None, None)
+
+    mined = create_source(
+        session,
+        person["uuid"],
+        quote="Reach J. Doe at jd@example.com.",
+        method="mining:regex-email",
+        description="line 12",
+    )
+    assert mined["quote"] == "Reach J. Doe at jd@example.com."
+    assert mined["method"] == "mining:regex-email"
+    with pytest.raises(ValidationError):
+        create_source(session, person["uuid"], method="x" * 65)
+
     updated = update_source(session, source["id"], confidence=0.3, datafile_uuid=None)
     assert (updated["confidence"], updated["datafile_uuid"]) == (0.3, None)
     assert updated["url"] == "https://example.com/jd"
 
     delete_source(session, source["id"])
+    delete_source(session, mined["id"])
     assert request_sources(session, person["uuid"]) == []
 
 

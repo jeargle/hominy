@@ -531,10 +531,14 @@ async def add_source(request: Request, session: SessionDep, uuid: UUID):
             "confidence": str(form.get("confidence", "")).strip() or None,
             "datafile_uuid": forms.parse_uuid(form.get("datafile_uuid")),
             "description": str(form.get("description", "")).strip() or None,
+            "quote": str(form.get("quote", "")).strip() or None,
         }
         values = {k: v for k, v in values.items() if v is not None}
         if not values:
-            raise forms.InvalidValueError("Give at least a URL or a description.")
+            raise forms.InvalidValueError(
+                "Give at least a URL, a quote or a description."
+            )
+        values["method"] = str(form.get("method", "")).strip() or "manual"
         api.create_source(session, uuid, **values)
     except FORM_ERRORS as e:
         error = forms.error_message(e)
