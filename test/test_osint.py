@@ -11,10 +11,10 @@ from hominy.identifier.api import (
     find_or_create_identifier,
     lookup_identifier,
     request_identifiers,
+    request_same_value,
     update_identifier,
 )
 from hominy.main.api import (
-    DuplicateError,
     InvalidValueError,
     MissingFieldError,
     NotFoundError,
@@ -35,6 +35,7 @@ from hominy.person.api import (
     request_person,
     update_person,
 )
+from hominy.person.models import Person
 from hominy.place.api import create_place
 from hominy.project.api import (
     add_to_project,
@@ -71,22 +72,84 @@ def test_identifier_normalized(session, kind, value, expected, project):
     assert identifier["name"] == expected[1]
 
 
-def test_identifier_unique_after_normalizing(session, project):
+def test_identifiers_not_shared_by_default(session, project):
+    case = get_element(session, Project, project)
     first = create_identifier(
         session, project_uuids=[project], kind="email", value="jd@example.com"
     )
-    with pytest.raises(DuplicateError):
-        create_identifier(
-            session, project_uuids=[project], kind="email", value="JD@example.com"
-        )
-    found = find_or_create_identifier(
-        session, "email", " Jd@Example.com", [get_element(session, Project, project)]
+    # The same value again is a new node, listed as a merge candidate.
+    second = create_identifier(
+        session, project_uuids=[project], kind="email", value="JD@example.com"
     )
-    assert found.uuid == first["uuid"]
-    # Same value, different kind is a different identifier
+    assert second["uuid"] != first["uuid"]
+    assert [i["uuid"] for i in request_same_value(session, first["uuid"])] == [
+        second["uuid"]
+    ]
+    # Same value, different kind isn't a candidate.
     create_identifier(
         session, project_uuids=[project], kind="username", value="jd@example.com"
     )
+    assert len(request_same_value(session, second["uuid"])) == 1
+
+    ann = create_person(session, project_uuids=[project], name="ann")
+    bob = create_person(session, project_uuids=[project], name="bob")
+    create_relationship(
+        session, from_uuid=ann["uuid"], to_uuid=second["uuid"], kind="uses"
+    )
+    ann_obj = get_element(session, Person, ann["uuid"])
+    bob_obj = get_element(session, Person, bob["uuid"])
+    # Reused only for the owner that already holds it...
+    found = find_or_create_identifier(
+        session, "email", " Jd@Example.com", [case], owner=ann_obj
+    )
+    assert found.uuid == second["uuid"]
+    # ...not for someone else, or no one...
+    for owner in (bob_obj, None):
+        other = find_or_create_identifier(
+            session, "email", "jd@example.com", [case], owner=owner
+        )
+        assert other.uuid not in (first["uuid"], second["uuid"])
+    # ...unless sharing is asked for.
+    shared = find_or_create_identifier(
+        session, "email", "jd@example.com", [case], owner=bob_obj, shared=True
+    )
+    assert shared.uuid == first["uuid"]
+
+
+def test_account_usernames_follow_owner(session, project):
+    ann = create_person(session, project_uuids=[project], name="ann")
+    bob = create_person(session, project_uuids=[project], name="bob")
+    acme = create_organization(session, project_uuids=[project], name="acme")
+    sites = [
+        create_platform(session, project_uuids=[project], name=n)["uuid"]
+        for n in ("x", "reddit", "github")
+    ]
+
+    def account(platform, owner_key, owner):
+        return create_account(
+            session,
+            project_uuids=[project],
+            platform_uuid=platform,
+            username="jd",
+            **{owner_key: owner["uuid"]},
+        )["identifier_uuid"]
+
+    ann_x = account(sites[0], "person_uuid", ann)
+    assert account(sites[1], "person_uuid", ann) == ann_x  # same person
+    bob_x = account(sites[0], "person_uuid", bob)
+    assert bob_x != ann_x
+    acme_x = account(sites[2], "organization_uuid", acme)
+    assert acme_x not in (ann_x, bob_x)
+    assert account(sites[1], "organization_uuid", acme) == acme_x
+    # Explicit sharing: give the identifier itself.
+    shared = create_account(
+        session,
+        project_uuids=[project],
+        platform_uuid=sites[2],
+        identifier_uuid=ann_x,
+        person_uuid=bob["uuid"],
+    )
+    assert shared["identifier_uuid"] == ann_x
 
 
 def test_identifier_requires_kind_and_value(session, project):
@@ -305,8 +368,13 @@ def test_identifiers_are_per_project(session):
     two = create_identifier(session, project_uuids=[case2], kind="email", value="a@b.c")
     assert one["uuid"] != two["uuid"]
     assert lookup_identifier(session, "email", "A@B.C", case2).uuid == two["uuid"]
-    with pytest.raises(DuplicateError):
-        update_identifier(session, two["uuid"], project_uuids=[case1, case2])
+    # Merge candidates only come from the identifier's own projects.
+    assert request_same_value(session, two["uuid"]) == []
+    update_identifier(session, two["uuid"], project_uuids=[case1, case2])
+    assert [i["uuid"] for i in request_same_value(session, two["uuid"])] == [
+        one["uuid"]
+    ]
+    assert request_same_value(session, two["uuid"], project_uuid=case2) == []
 
 
 def test_search(session, project):

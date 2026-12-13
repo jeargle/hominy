@@ -90,6 +90,46 @@ def test_maigret_ndjson_reuses_existing_records(session, project):
     assert len(request_elements(session, type="platform", project_uuid=other)) == 2
 
 
+def test_username_identifier_per_person(session, project):
+    """One report's username is one node, reused for the same person and
+    not handed to someone else."""
+    ann = create_person(session, name="ann", project_uuids=[project])
+    bob = create_person(session, name="bob", project_uuids=[project])
+    report = read("maigret_simple.json")
+    first = import_maigret(
+        session, report, project_uuid=project, person_uuid=ann["uuid"]
+    )
+    assert len(first["identifier_uuids"]) == 1
+    again = import_maigret(
+        session,
+        read("maigret_ndjson.json"),
+        project_uuid=project,
+        person_uuid=ann["uuid"],
+    )
+    assert again["identifier_uuids"] == first["identifier_uuids"]  # Keybase too
+
+    # Bob's jdoe on a new site is a different node; the GitHub account
+    # itself is the same account (one username per platform), still Ann's.
+    bobs = import_maigret(
+        session,
+        '{"GitHub": {"status": {"username": "jdoe", "status": "Claimed"}},'
+        ' "GitLab": {"status": {"username": "jdoe", "status": "Claimed"}}}',
+        project_uuid=project,
+        person_uuid=bob["uuid"],
+    )
+    assert bobs["accounts_created"] == 1
+    github, gitlab = (request_account(session, u) for u in bobs["account_uuids"])
+    assert gitlab["person_uuid"] == bob["uuid"]
+    assert gitlab["identifier_uuid"] not in first["identifier_uuids"]
+    assert github["person_uuid"] == ann["uuid"]
+
+
+def test_username_identifier_without_person(session, project):
+    first = import_maigret(session, read("maigret_simple.json"), project_uuid=project)
+    again = import_maigret(session, read("maigret_ndjson.json"), project_uuid=project)
+    assert again["identifier_uuids"] == first["identifier_uuids"]
+
+
 def test_import_needs_a_project(session):
     with pytest.raises(MissingFieldError):
         import_maigret(session, read("maigret_simple.json"))

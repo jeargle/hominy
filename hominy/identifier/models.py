@@ -19,7 +19,7 @@ KNOWN_KINDS = ("email", "phone", "username", "domain", "ip", "url", "other")
 
 
 def normalize(kind: str, value: str) -> tuple[str, str]:
-    """Canonical ``(kind, value)`` so the same identifier is only stored once.
+    """Canonical ``(kind, value)``, so the same identifier always compares equal.
 
     Emails and domains are lowercased, phone numbers keep only digits (and a
     leading ``+``), usernames are kept as typed apart from whitespace and a
@@ -43,8 +43,10 @@ class Identifier(Element):
     Link it to people and organizations with Relationships (e.g. person
     "uses" identifier); accounts point to their username Identifier directly.
 
-    Each ``(kind, value)`` is stored once per project (checked in the CRUD
-    layer): separate projects keep their own copies.
+    Several nodes can have the same ``(kind, value)``: people don't share an
+    identifier node unless there's evidence they share it on purpose, so a
+    match on the value alone is only a candidate for merging (see
+    ``hominy.identifier.api.request_same_value``).
     """
 
     __tablename__ = "identifier"

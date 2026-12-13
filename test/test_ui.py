@@ -729,3 +729,19 @@ def test_undirected_relationship_display(client, session, sample, project):
     assert ">pat<" in row[1].split("</tr>", 1)[0]
     edges = client.get(f"/api/elements/{jd}/graph").json()["edges"]
     assert any(e["kind"] == "partner_of" and e["undirected"] for e in edges)
+
+
+def test_identifier_page_lists_same_value(client, session, sample, project):
+    email = sample["email"]["uuid"]
+    page = client.get(f"/identifiers/{email}").text
+    assert "No other identifier has this value." in page
+    other = create_identifier(
+        session, project_uuids=[project], kind="email", value="JD@example.com"
+    )
+    bob = create_person(session, project_uuids=[project], name="bob")
+    create_relationship(
+        session, from_uuid=bob["uuid"], to_uuid=other["uuid"], kind="uses"
+    )
+    page = client.get(f"/identifiers/{email}").text
+    assert f'/identifiers/{other["uuid"]}"' in page
+    assert "held by" in page and f'/people/{bob["uuid"]}"' in page

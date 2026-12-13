@@ -195,19 +195,23 @@ def test_relationships(client):
     assert missing.status_code == 422
 
 
-def test_duplicate_identifier_conflict(client):
-    create(client, "identifiers", kind="email", value="a@b.c")
+def test_same_value_identifiers(client):
+    first = create(client, "identifiers", kind="email", value="a@b.c")
     same = {"kind": "email", "value": "A@B.C"}
-    response = client.post(
+    second = client.post(
         "/api/identifiers", json={**same, "project_uuids": [default_project(client)]}
     )
-    assert response.status_code == 409
-    listed = client.get("/api/identifiers?kind=email&q=b.c").json()
-    assert [i["value"] for i in listed] == ["a@b.c"]
-    # Another project keeps its own copy.
+    assert second.status_code == 201  # not shared by default
+    second = second.json()
+    assert second["uuid"] != first["uuid"] and second["value"] == "a@b.c"
+    candidates = client.get(f"/api/identifiers/{first['uuid']}/same-value").json()
+    assert [i["uuid"] for i in candidates] == [second["uuid"]]
+    # Another project keeps its own copy, which isn't a candidate here.
     other = create(client, "projects", name="other")
     copy = create(client, "identifiers", **same, project_uuids=[other["uuid"]])
     assert copy["value"] == "a@b.c"
+    candidates = client.get(f"/api/identifiers/{copy['uuid']}/same-value").json()
+    assert candidates == []
 
 
 def test_project_rules(client):

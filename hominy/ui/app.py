@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from hominy.datafile import api as datafile_api
 from hominy.event import api as event_api
+from hominy.identifier import api as identifier_api
 from hominy.main import api
 from hominy.main.api import NotFoundError
 from hominy.main.web import SessionDep
@@ -226,6 +227,22 @@ def sources_context(session: Session, uuid: UUID) -> dict:
         "sources": sources,
         "datafiles": datafiles,
         "names": names_for(session, [s["datafile_uuid"] for s in sources]),
+    }
+
+
+def same_value_context(session: Session, uuid: UUID) -> dict:
+    """Other identifiers with the same value (merge candidates) and who holds
+    each."""
+    rows = [
+        {
+            "identifier": other,
+            "holders": identifier_api.request_holders(session, other["uuid"]),
+        }
+        for other in identifier_api.request_same_value(session, uuid)
+    ]
+    return {
+        "rows": rows,
+        "names": names_for(session, [u for r in rows for u in r["holders"]]),
     }
 
 
@@ -1061,6 +1078,8 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
         context["members"] = members_context(session, uitype, uuid)
     if uitype.type == "project":
         context["counts"] = api.count_elements(session, uuid)
+    if uitype.type == "identifier":
+        context["same_value"] = same_value_context(session, uuid)
     return context
 
 

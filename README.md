@@ -214,7 +214,8 @@ Every type has `create_<x>`, `request_<x>`, `request_<plural>`, `update_<x>`
 and `delete_<x>` (e.g. `create_place`, `request_organizations`,
 `delete_account`). Missing records raise `hominy.main.api.NotFoundError`,
 references to missing or wrong-type elements raise `InvalidReferenceError`,
-a duplicate identifier raises `DuplicateError`, and bad values (a missing
+a duplicate (a second user or project with the same name) raises
+`DuplicateError`, and bad values (a missing
 required field, an end date before the start date) raise `InvalidValueError`.
 Breaking a project rule raises `ProjectRuleError` (a kind of
 `InvalidValueError`), and nothing is saved.
@@ -251,12 +252,28 @@ deletes the relationship.
 ### Identifiers
 
 An `Identifier` has a `kind` (`email`, `phone`, `username`, `domain`, `ip`,
-`url`, or anything else) and a `value`, normalized so each is stored once
-per project: emails and domains are lowercased, phone numbers keep only
-digits and a leading `+`, usernames lose a leading `@`. Another project keeps
-its own copy. `find_or_create_identifier(session, kind, value, projects)`
-returns the one in those projects, or makes it there. Link identifiers to people or organizations with
-relationships; accounts point to their username identifier directly.
+`url`, or anything else) and a `value`, normalized so the same identifier
+always compares equal: emails and domains are lowercased, phone numbers keep
+only digits and a leading `+`, usernames lose a leading `@`. Link
+identifiers to people or organizations with relationships (`uses`);
+accounts point to their username identifier directly.
+
+People never share an identifier node unless there's evidence they share it
+on purpose (several people running one Twitter account, a household email).
+So `create_identifier` always makes a new node, and
+`find_or_create_identifier(session, kind, value, projects, owner=None,
+shared=False)` reuses one in those projects only if `owner` (a person,
+organization or account) already holds it, or with `shared=True`. Accounts
+created with the `username` shortcut follow their owner the same way; give
+`identifier_uuid` to share one on purpose. The Maigret and Sherlock
+importers use one username node for every account in a report, and reuse it
+for the same person on later imports.
+
+Two nodes with the same value are candidates for merging:
+`request_same_value(session, uuid)` (REST: `GET
+/api/identifiers/{uuid}/same-value`) lists the others in the identifier's
+projects, and the Identifier page shows them with who holds each.
+Another project keeps its own copies.
 
 ### Graph
 
@@ -282,8 +299,10 @@ creates the username identifier. A `Webpage` is now just a web page.
 ### Sources (provenance)
 
 `create_source(session, element_uuid, url=..., retrieved_at=..., confidence=...,
-datafile_uuid=..., description=...)` records where a fact came from;
-`retrieved_at` must be timezone-aware and `confidence` is between 0 and 1. An
+datafile_uuid=..., description=..., quote=..., method=...)` records where a
+fact came from; `retrieved_at` must be timezone-aware and `confidence` is
+between 0 and 1. `quote` is the exact supporting text and `method` how the
+fact was obtained (`manual`, `import:maigret`, `mining:regex-email`...). An
 element can have any number of sources.
 
 ### Projects
@@ -338,7 +357,8 @@ Maigret's `simple` and `ndjson` JSON reports and Sherlock's CSV and text
 output are supported (Sherlock has no JSON output). Each found account
 becomes an Account on a Platform (matched by name within the project,
 case-insensitively, or created), with a username Identifier and a Source
-naming the tool, the profile URL and the time; all of them go in the project.
+naming the tool (`method` `import:maigret` or `import:sherlock`), the profile
+URL and the time; all of them go in the project.
 Re-importing into the same project reuses existing records and adds a new
 Source. `project_uuid` is required; optional arguments: `person_uuid` (owner
 for accounts that have none, in the same project), `retrieved_at` and
