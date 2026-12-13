@@ -21,6 +21,7 @@ PERSON = frozenset({"person"})
 ORGANIZATION = frozenset({"organization"})
 PLACE = frozenset({"place"})
 WEBPAGE = frozenset({"webpage"})
+EVENT = frozenset({"event"})
 #: People and organizations: those who act, own, use...
 AGENTS = PERSON | ORGANIZATION
 #: Online things.
@@ -31,6 +32,7 @@ ANY = frozenset(
         "person",
         "organization",
         "place",
+        "event",
         "account",
         "identifier",
         "platform",
@@ -91,8 +93,8 @@ _KINDS = [
     Kind("studied_at", PERSON, ORGANIZATION),
     Kind("part_of", ORGANIZATION, ORGANIZATION),
     Kind("invested_in", AGENTS, ORGANIZATION),
-    Kind("owns", AGENTS, ANY - PERSON),
-    Kind("investigated", AGENTS, AGENTS),
+    Kind("owns", AGENTS, ANY - PERSON - EVENT),
+    Kind("investigated", AGENTS, AGENTS | EVENT),
     Kind("targeted", AGENTS, AGENTS),
     Kind("testified_to", PERSON, ORGANIZATION),
     Kind("convicted_by", AGENTS, ORGANIZATION),
@@ -109,6 +111,14 @@ _KINDS = [
     Kind("monarch_of", PERSON, PLACE),
     Kind("located_at", ORGANIZATION | PLACE, PLACE),
     Kind("located_in", ORGANIZATION | PLACE, PLACE),
+    # Events.
+    Kind("attended", PERSON, EVENT),
+    Kind("participated_in", AGENTS, EVENT),
+    Kind("organized", AGENTS, EVENT),
+    Kind("witnessed", PERSON, EVENT),
+    Kind("occurred_at", EVENT, PLACE),
+    Kind("sub_event_of", EVENT, EVENT),
+    Kind("led_to", EVENT, EVENT),
     # Online.
     Kind("uses", AGENTS, frozenset({"identifier", "account", "platform"})),
     Kind("links_to", ONLINE, ONLINE),

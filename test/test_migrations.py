@@ -165,3 +165,48 @@ def test_orphans_go_to_miscellaneous(tmp_path, caplog):
     db.commit()
     db.close()
     command.downgrade(config, "b998a0e3e73b")
+
+
+def test_migration_downgrade_removes_events(tmp_path):
+    db_path = tmp_path / "m.db"
+    config = _config(db_path)
+    command.upgrade(config, "head")
+    db = sqlite3.connect(db_path)
+    _insert_element(db, 1, "person", "jd")
+    db.execute("INSERT INTO person (id) VALUES (1)")
+    _insert_element(db, 2, "event", "meeting")
+    db.execute("INSERT INTO event (id, start, approximate) VALUES (2, '1972', 0)")
+    _insert_element(db, 3, "relationship", None)
+    db.execute(
+        "INSERT INTO relationship (id, from_id, to_id, kind)"
+        " VALUES (3, 1, 2, 'attended')"
+    )
+    db.execute(
+        "INSERT INTO note (element_id, text, created_at) VALUES (2, 'n', '2026-01-01')"
+    )
+    db.commit()
+    db.close()
+
+    command.downgrade(config, "94b83849c281")
+    db = sqlite3.connect(db_path)
+    assert db.execute("SELECT id, type FROM element").fetchall() == [(1, "person")]
+    assert db.execute("SELECT count(*) FROM relationship").fetchone() == (0,)
+    assert db.execute("SELECT count(*) FROM note").fetchone() == (0,)
+    db.close()
+    command.upgrade(config, "head")
+
+
+def test_migration_warns_about_shadowed_kinds(tmp_path, caplog):
+    db_path = tmp_path / "m.db"
+    config = _config(db_path)
+    command.upgrade(config, "94b83849c281")
+    db = sqlite3.connect(db_path)
+    db.execute(
+        "INSERT INTO relationship_kind (name, from_types, to_types, undirected)"
+        " VALUES ('attended', 'person', 'organization', 0)"
+    )
+    db.commit()
+    db.close()
+    with caplog.at_level("WARNING"):
+        command.upgrade(config, "head")
+    assert "custom relationship kind 'attended' is now built in" in caplog.text

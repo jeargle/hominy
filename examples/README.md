@@ -19,7 +19,7 @@ to check before relying on a fact.
 | `online`   | Tess Moreland: several accounts on the same platforms (three on reddit, two on TikTok), the same username on several sites, her blog, YouTube channel and newsletter, a business, a household email shared with her partner, and an account whose owner is unknown. Account, platform and webpage views. |
 | `company`  | Larkspur Analytics: founders, managers, people leaving for other employers and cities, an investor, a university and friendships. Work and place views over time. |
 | `royals`   | The House of Windsor from George V to today: four generations of marriages and divorces, reigns, homes, birthplaces, burials, and church membership (denominations as organizations, church buildings as places). A large family tree. |
-| `watergate` | The Watergate scandal: the White House, the re-election campaign, the burglars, the Washington Post, investigators, prosecutors and judges; jobs with dates, chains of command, arrests, testimony and convictions. Work and organization views, and events stored as relationships. |
+| `watergate` | The Watergate scandal: the White House, the re-election campaign, the burglars, the Washington Post, investigators, prosecutors and judges; jobs with dates, chains of command, arrests, testimony and convictions. Work and organization views; the key events (break-ins, hearings, the Saturday Night Massacre, the resignation) as Event elements, linked to who took part and where, plus older events stored as dated relationships. |
 
 Load them into the database at `HOMINY_DATABASE_URL` (by default
 `./hominy.db`), after `uv run alembic upgrade head`:

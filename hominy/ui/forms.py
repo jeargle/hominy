@@ -27,7 +27,7 @@ SKIP = {"element_uuids", "identifier_uuid", "project_uuids"}
 class FormField:
     name: str
     label: str
-    widget: str = "text"  # text, textarea, number, date, select, element
+    widget: str = "text"  # text, textarea, number, date, checkbox, select, element
     help: str | None = None
     required: bool = False
     options: list[tuple[str, str]] = field(default_factory=list)  # select
@@ -128,6 +128,8 @@ def form_fields(
             f.step = "any"
         elif base is dt.date:
             f.widget = "date"
+        elif base is bool:
+            f.widget = "checkbox"
         if name == "url":
             f.label = "URL"
         elif name == "profile_url":
@@ -157,6 +159,10 @@ def parse_form(fields: list[FormField], form, creating: bool) -> dict:
     values = {}
     for f in fields:
         raw = form.get(f.name)
+        if f.widget == "checkbox":
+            # An unticked box isn't sent at all.
+            values[f.name] = raw is not None
+            continue
         if raw is None:
             continue
         raw = str(raw).strip()
@@ -214,6 +220,13 @@ LINK_DEFAULTS = {
     ("organization", "person"): ("member_of", "from"),
     ("place", "person"): ("lives_at", "from"),
     ("place", "organization"): ("located_at", "from"),
+    ("event", "person"): ("attended", "from"),
+    ("event", "organization"): ("participated_in", "from"),
+    ("event", "place"): ("occurred_at", "to"),
+    ("event", "event"): ("led_to", "from"),
+    ("person", "event"): ("attended", "to"),
+    ("organization", "event"): ("participated_in", "to"),
+    ("place", "event"): ("occurred_at", "from"),
     ("identifier", "person"): ("uses", "from"),
     ("identifier", "organization"): ("uses", "from"),
 }

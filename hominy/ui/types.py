@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from hominy.datafile import api as datafile_api
+from hominy.event import api as event_api
 from hominy.identifier import api as identifier_api
 from hominy.main.api import Resource
 from hominy.organization import api as organization_api
@@ -85,6 +86,12 @@ TYPES: list[UIType] = [
             Column("Country", "country"),
         ],
         blurb="Physical locations.",
+    ),
+    _ui_type(
+        "event", "events", "Event", "Events",
+        event_api, event_api.EVENT, "event", "events",
+        columns=[Column("Start", "start"), Column("End", "end")],
+        blurb="Things that happened, and when.",
     ),
     _ui_type(
         "account", "accounts", "Account", "Accounts",

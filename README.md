@@ -2,13 +2,32 @@
 
 Simple OSINT database for people, online accounts, and organizations.
 
-hominy stores **people**, **organizations**, **places**, **webpages**, online
+hominy stores **people**, **organizations**, **places**, **events**, **webpages**, online
 **platforms** and **accounts**, **identifiers** (emails, phone numbers,
 usernames, domains...), **data files** and **projects**, in a SQLite database
 behind a JSON API. Any two of these can be linked by a typed, dated
 **relationship**, and anything (relationships included) can carry free-text
 **notes** and **sources** recording where a fact came from, when, and how far
 it's trusted.
+
+## Events and partial dates
+
+An **event** is something that happened: a meeting, an arrest, a wedding, a
+data breach. It has a `start` and, if it lasted and the end is known, an
+`end`. Both are *partial dates*: as much as is known, written as the start
+of an ISO 8601 date, so `1972`, `1972-06`, `1972-06-17` and
+`1972-06-17 02:30` are all valid (a time may end in `Z` or carry a UTC
+offset, which is converted to UTC; without either it's local time where the
+event happened). Tick **approximate** when the dates are uncertain. An event
+can also have no date at all.
+
+People, organizations and places are linked to events by relationships:
+`attended`, `participated_in`, `organized`, `witnessed` (to an event),
+`occurred_at` (event to place), `sub_event_of` and `led_to` (between
+events), and `investigated`, `related_to` and `mentioned_in` as before.
+Every detail page other than an event's has a **Timeline**: the events
+linked to that element, oldest first, undated last
+(`GET /api/elements/<uuid>/timeline`).
 
 ## Stack
 
@@ -105,7 +124,7 @@ nothing is fetched from a CDN.
   you're viewing. An element can't leave its only project (delete it
   instead), removing a member that's only in that project deletes it, and a
   project can only be deleted once it's empty.
-- **Library pages** (`/people`, `/organizations`, `/places`, `/accounts`,
+- **Library pages** (`/people`, `/organizations`, `/places`, `/events`, `/accounts`,
   `/identifiers`, `/platforms`, `/webpages`, `/relationships`, `/projects`,
   `/datafiles`, or under `/projects/<uuid>/`): a table with a live filter,
   50 rows per page.
@@ -396,6 +415,7 @@ hominy/
                  code, search
   person/        Person
   place/         Place
+  event/         Event, timelines
   organization/  Organization
   webpage/       Webpage, Platform, Account
   identifier/    Identifier

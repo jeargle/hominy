@@ -15,6 +15,9 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 
 from hominy.datafile.app import router as datafile_router
+from hominy.event import api as event_api
+from hominy.event import schemas as event_schemas
+from hominy.event.app import router as event_router
 from hominy.identifier.app import router as identifier_router
 from hominy.importer.app import router as importer_router
 from hominy.main import api, schemas
@@ -83,6 +86,14 @@ def get_graph(
     return api.request_graph(
         session, uuid, depth=depth, max_nodes=max_nodes, project_uuid=project
     )
+
+
+@elements_router.get(
+    "/{uuid}/timeline", response_model=list[event_schemas.TimelineEntry]
+)
+def get_timeline(uuid: UUID, session: SessionDep):
+    """The events an element is linked to, oldest first (undated last)."""
+    return event_api.request_timeline(session, uuid)
 
 
 @elements_router.get("/{uuid}/notes", response_model=list[schemas.NoteRead])
@@ -184,6 +195,7 @@ def docs():
 api_router = APIRouter(prefix="/api")
 for router in [
     place_router,
+    event_router,
     webpage_router,
     organization_router,
     person_router,
