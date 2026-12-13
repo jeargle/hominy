@@ -143,11 +143,27 @@ ACCOUNT = base.Resource(
 )
 
 
+def _account_owner(
+    session: Session, values: dict, account: Account | None
+) -> Person | Organization | None:
+    """The owner the account will have once ``values`` are applied."""
+    for key, model in (("person_uuid", Person), ("organization_uuid", Organization)):
+        if values.get(key) is not None:
+            return base.get_element(session, model, values[key])
+    if account is None:
+        return None
+    person = account.person if "person_uuid" not in values else None
+    organization = account.organization if "organization_uuid" not in values else None
+    return person or organization or (account if account.id else None)
+
+
 def _account_values(
     session: Session, values: dict, account: Account | None = None
 ) -> dict:
-    """Turn the ``username`` shortcut into ``identifier_uuid``, using the
-    username identifier in the account's project (created if missing)."""
+    """Turn the ``username`` shortcut into ``identifier_uuid``: the username
+    identifier the account's owner (person or organization) already has in
+    the account's project, or a new one. Owners never share one by accident;
+    give ``identifier_uuid`` to use a shared one."""
     from hominy.project.models import Project
 
     values = dict(values)
@@ -161,7 +177,10 @@ def _account_values(
             projects = list(account.projects) if account is not None else []
         if not projects:
             raise base.ProjectRuleError("Account needs at least one project")
-        identifier = find_or_create_identifier(session, "username", username, projects)
+        owner = _account_owner(session, values, account)
+        identifier = find_or_create_identifier(
+            session, "username", username, projects, owner=owner
+        )
         values["identifier_uuid"] = identifier.uuid
         values.setdefault("name", identifier.value)
     return values

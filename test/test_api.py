@@ -195,19 +195,41 @@ def test_relationships(client):
     assert missing.status_code == 422
 
 
-def test_duplicate_identifier_conflict(client):
-    create(client, "identifiers", kind="email", value="a@b.c")
+def test_same_value_identifiers(client):
+    first = create(client, "identifiers", kind="email", value="a@b.c")
     same = {"kind": "email", "value": "A@B.C"}
-    response = client.post(
+    second = client.post(
         "/api/identifiers", json={**same, "project_uuids": [default_project(client)]}
     )
-    assert response.status_code == 409
-    listed = client.get("/api/identifiers?kind=email&q=b.c").json()
-    assert [i["value"] for i in listed] == ["a@b.c"]
-    # Another project keeps its own copy.
+    assert second.status_code == 201  # not shared by default
+    second = second.json()
+    assert second["uuid"] != first["uuid"] and second["value"] == "a@b.c"
+    candidates = client.get(f"/api/identifiers/{first['uuid']}/same-value").json()
+    assert [i["uuid"] for i in candidates] == [second["uuid"]]
+    # Another project keeps its own copy, which isn't a candidate here.
     other = create(client, "projects", name="other")
     copy = create(client, "identifiers", **same, project_uuids=[other["uuid"]])
     assert copy["value"] == "a@b.c"
+    candidates = client.get(f"/api/identifiers/{copy['uuid']}/same-value").json()
+    assert candidates == []
+
+
+def test_aliases(client):
+    jd = create(client, "people", name="jd", fullname="Jane Doe")
+    url = f"/api/elements/{jd['uuid']}/aliases"
+    alias = client.post(url, json={"name": "Janie  D"})
+    assert alias.status_code == 201, alias.text
+    alias = alias.json()
+    assert (alias["kind"], alias["value"]) == ("name", "Janie D")
+    assert [a["uuid"] for a in client.get(url).json()] == [alias["uuid"]]
+    names = client.get(f"/api/elements/{jd['uuid']}/names").json()
+    assert names == ["jd", "Jane Doe", "Janie D"]
+    assert client.delete(f"{url}/{alias['uuid']}").status_code == 204
+    assert client.get(url).json() == []
+    assert client.post(url, json={"name": " "}).status_code == 422
+    place = create(client, "places", name="home")
+    response = client.post(f"/api/elements/{place['uuid']}/aliases", json={"name": "x"})
+    assert response.status_code == 422
 
 
 def test_project_rules(client):
@@ -260,6 +282,11 @@ def test_sources(client):
 
     patched = client.patch(f"/api/sources/{source['id']}", json={"confidence": 0.2})
     assert patched.json()["confidence"] == 0.2
+    patched = client.patch(
+        f"/api/sources/{source['id']}",
+        json={"quote": "jd lives in Austin", "method": "manual"},
+    ).json()
+    assert (patched["quote"], patched["method"]) == ("jd lives in Austin", "manual")
     assert client.post(sources_url, json={"confidence": 2}).status_code == 422
     assert client.delete(f"/api/sources/{source['id']}").status_code == 204
     assert client.get(f"/api/sources/{source['id']}").status_code == 404

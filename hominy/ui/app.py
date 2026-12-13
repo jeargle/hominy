@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from hominy.datafile import api as datafile_api
 from hominy.event import api as event_api
+from hominy.identifier import api as identifier_api
 from hominy.main import api
 from hominy.main.api import NotFoundError
 from hominy.main.web import SessionDep
@@ -226,6 +227,30 @@ def sources_context(session: Session, uuid: UUID) -> dict:
         "sources": sources,
         "datafiles": datafiles,
         "names": names_for(session, [s["datafile_uuid"] for s in sources]),
+    }
+
+
+def aliases_context(session: Session, uuid: UUID) -> dict:
+    return {
+        "element_uuid": uuid,
+        "type": api.request_element(session, uuid)["type"],
+        "aliases": identifier_api.request_aliases(session, uuid),
+    }
+
+
+def same_value_context(session: Session, uuid: UUID) -> dict:
+    """Other identifiers with the same value (merge candidates) and who holds
+    each."""
+    rows = [
+        {
+            "identifier": other,
+            "holders": identifier_api.request_holders(session, other["uuid"]),
+        }
+        for other in identifier_api.request_same_value(session, uuid)
+    ]
+    return {
+        "rows": rows,
+        "names": names_for(session, [u for r in rows for u in r["holders"]]),
     }
 
 
@@ -520,6 +545,41 @@ def delete_note(request: Request, session: SessionDep, uuid: UUID, note_id: int)
     )
 
 
+@router.post("/elements/{uuid}/aliases")
+async def add_alias(request: Request, session: SessionDep, uuid: UUID):
+    form = await request.form()
+    error = None
+    try:
+        identifier_api.add_alias(session, uuid, str(form.get("name", "")))
+    except FORM_ERRORS as e:
+        session.rollback()
+        error = forms.error_message(e)
+    return section(
+        request,
+        "_aliases.html",
+        _element_page(session, uuid),
+        aliases_context(session, uuid),
+        error,
+    )
+
+
+@router.post("/elements/{uuid}/aliases/{alias_uuid}/delete")
+def remove_alias(request: Request, session: SessionDep, uuid: UUID, alias_uuid: UUID):
+    error = None
+    try:
+        identifier_api.remove_alias(session, uuid, alias_uuid)
+    except FORM_ERRORS as e:
+        session.rollback()
+        error = forms.error_message(e)
+    return section(
+        request,
+        "_aliases.html",
+        _element_page(session, uuid),
+        aliases_context(session, uuid),
+        error,
+    )
+
+
 @router.post("/elements/{uuid}/sources")
 async def add_source(request: Request, session: SessionDep, uuid: UUID):
     form = await request.form()
@@ -531,10 +591,14 @@ async def add_source(request: Request, session: SessionDep, uuid: UUID):
             "confidence": str(form.get("confidence", "")).strip() or None,
             "datafile_uuid": forms.parse_uuid(form.get("datafile_uuid")),
             "description": str(form.get("description", "")).strip() or None,
+            "quote": str(form.get("quote", "")).strip() or None,
         }
         values = {k: v for k, v in values.items() if v is not None}
         if not values:
-            raise forms.InvalidValueError("Give at least a URL or a description.")
+            raise forms.InvalidValueError(
+                "Give at least a URL, a quote or a description."
+            )
+        values["method"] = str(form.get("method", "")).strip() or "manual"
         api.create_source(session, uuid, **values)
     except FORM_ERRORS as e:
         error = forms.error_message(e)
@@ -1057,6 +1121,10 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
         context["members"] = members_context(session, uitype, uuid)
     if uitype.type == "project":
         context["counts"] = api.count_elements(session, uuid)
+    if uitype.type == "identifier":
+        context["same_value"] = same_value_context(session, uuid)
+    if uitype.type in identifier_api.ALIAS_HOLDERS:
+        context["aliases"] = aliases_context(session, uuid)
     return context
 
 

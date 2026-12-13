@@ -73,6 +73,30 @@
     </section>
     {% endfor %}
 
+    {% if aliases is defined %}
+    {% with s=aliases, error=none %}{% include "_aliases.html" %}{% endwith %}
+    {% endif %}
+
+    {% if same_value is defined %}
+    <section class="box" id="same-value">
+      <h2>Same value elsewhere <span class="muted">{{ same_value.rows|length }}</span></h2>
+      {% if same_value.rows %}
+      <p class="muted">Other {{ record.kind }} identifiers with this value. They may be the same, or someone else's: merge them only if there's evidence.</p>
+      <ul class="plain">
+        {% for row in same_value.rows %}
+        <li><span class="dot type-identifier"></span><a href="{{ element_url(row.identifier) }}">{{ label_of(row.identifier) }}</a>
+          {% if row.holders %}<span class="muted">held by</span>
+            {% for u in row.holders %}{% set el = same_value.names.get(u) %}<a href="{{ element_url(el) if el else '/elements/' ~ u }}">{{ label_of(el) }}</a>{{ ", " if not loop.last }}{% endfor %}
+          {% else %}<span class="muted">(no holder yet)</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">No other identifier has this value.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
     {% if members is defined %}
     {% with s=members, error=none %}{% include "_members.html" %}{% endwith %}
     {% endif %}

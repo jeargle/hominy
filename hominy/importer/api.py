@@ -11,6 +11,12 @@ by name), with a username Identifier and a Source recording the tool, the
 profile URL and when it was retrieved. Importing the same report again reuses
 the existing records and just adds another Source.
 
+All the accounts in one report share one username Identifier: a username
+search finds one person's accounts. It's reused across imports for the same
+person (or for accounts with no owner, without a person), but never taken
+over from someone else's accounts: people only share an identifier node when
+there's evidence they share it.
+
     from hominy.importer.api import import_maigret
 
     with SessionLocal() as session, open("report_jd.json") as f:
@@ -25,18 +31,18 @@ from datetime import UTC, datetime
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from hominy.identifier.api import find_or_create_identifier
-from hominy.identifier.models import Identifier
+from hominy.identifier.models import Identifier, normalize
 from hominy.main import api as base
 from hominy.main.models import Element
 from hominy.person.models import Person
 from hominy.project.api import add_members
 from hominy.project.models import Project
 from hominy.webpage.api import find_or_create_platform
-from hominy.webpage.models import Account
+from hominy.webpage.models import Account, Platform
 
 CLAIMED = "claimed"
 
@@ -56,6 +62,13 @@ class Found:
     extra: dict = field(default_factory=dict)
 
 
+def _usernames(value: str):
+    """Ids of the username Identifiers with this (normalized) value."""
+    return select(Identifier.id).where(
+        Identifier.kind == "username", Identifier.value == value
+    )
+
+
 @dataclass
 class _Import:
     session: Session
@@ -69,24 +82,77 @@ class _Import:
     touched: list[Element] = field(default_factory=list)
     accounts: list[Account] = field(default_factory=list)
 
+    identifiers: dict[str, Identifier] = field(default_factory=dict)
+
+    def seed(self, found: list[Found]) -> None:
+        """Reuse the username identifiers of accounts this person (or nobody,
+        without a person) already has on the report's sites, so that one
+        username in a report stays one node across imports."""
+        from hominy.project.models import project_element as pe
+
+        sites = {f.site.lower() for f in found}
+        owner = (
+            Account.person_id == self.person.id
+            if self.person is not None
+            else Account.person_id.is_(None) & Account.organization_id.is_(None)
+        )
+        for username in dict.fromkeys(f.username for f in found):
+            value = normalize("username", username)[1]
+            if value in self.identifiers:
+                continue
+            identifier_id = self.session.scalar(
+                select(Account.identifier_id)
+                .where(
+                    Account.identifier_id.in_(_usernames(value)),
+                    Account.platform_id.in_(
+                        select(Platform.id).where(func.lower(Platform.name).in_(sites))
+                    ),
+                    owner,
+                    Account.id.in_(
+                        select(pe.c.element_id).where(
+                            pe.c.project_id == self.project.id
+                        )
+                    ),
+                )
+                .order_by(Account.identifier_id)
+            )
+            identifier = identifier_id and self.session.get(Identifier, identifier_id)
+            if identifier is not None:
+                self.identifiers[value] = identifier
+
     def add(self, found: Found) -> None:
         session = self.session
         platform = find_or_create_platform(
             session, found.site, self.project, url=found.url_main
         )
         new_platform = platform.id is None
-        identifier: Identifier = find_or_create_identifier(
-            session, "username", found.username, [self.project]
-        )
         session.flush()
         self.platforms_created += new_platform
+        value = normalize("username", found.username)[1]
 
+        # The same username on the same platform is the same account, whoever
+        # it belongs to.
         account = session.scalar(
-            select(Account).where(
+            select(Account)
+            .where(
                 Account.platform_id == platform.id,
-                Account.identifier_id == identifier.id,
+                Account.identifier_id.in_(_usernames(value)),
             )
+            .order_by(Account.id)
         )
+        if account is not None:
+            identifier = account.identifier
+            ownerless = account.person is None and account.organization is None
+            if ownerless or (self.person and account.person is self.person):
+                self.identifiers.setdefault(value, identifier)
+        else:
+            # One username across the sites of one report is one person's.
+            identifier = self.identifiers.get(value)
+            if identifier is None:
+                identifier = find_or_create_identifier(
+                    session, "username", value, [self.project], owner=self.person
+                )
+                self.identifiers[value] = identifier
         if account is None:
             account = Account(
                 name=identifier.value,
@@ -111,6 +177,7 @@ class _Import:
             retrieved_at=self.retrieved_at,
             confidence=self.confidence,
             description=description,
+            method=f"import:{self.tool.lower()}",
         )
         self.accounts.append(account)
         self.touched += [platform, identifier, account]
@@ -232,8 +299,10 @@ def import_maigret(
     run = _start(
         session, "Maigret", project_uuid, person_uuid, retrieved_at, confidence
     )
-    for found in parse_maigret(report):
-        run.add(found)
+    found = parse_maigret(report)
+    run.seed(found)
+    for item in found:
+        run.add(item)
     return run.finish()
 
 
@@ -309,6 +378,7 @@ def import_sherlock(
     run = _start(
         session, "Sherlock", project_uuid, person_uuid, retrieved_at, confidence
     )
+    run.seed(found)
     for item in found:
         run.add(item)
     return run.finish()
@@ -334,7 +404,8 @@ DATASET_TYPES = (
 #: Fields that name another element of the data set by its key.
 DATASET_REFS = ("webpage", "user_webpage", "organization", "platform", "person")
 #: Types matched to a record with the same name in the same data set instead
-#: of being created again (identifiers are matched by kind and value).
+#: of being created again. (Each identifier key is its own node: accounts
+#: with the same username and owner share one.)
 DATASET_SHARED = ("place", "organization", "platform")
 
 
@@ -427,7 +498,7 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
     Returns ``{"project_uuid": ..., "elements": {key: uuid},
     "relationships": count}``.
     """
-    from hominy.identifier.api import create_identifier, lookup_identifier
+    from hominy.identifier.api import create_identifier
     from hominy.project.api import create_project, request_projects
     from hominy.relationship.api import (
         create_relationship,
@@ -481,14 +552,7 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
                     if field_name in values:
                         values[f"{field_name}_uuid"] = ref(values.pop(field_name), key)
                 if type_ == "identifier":
-                    existing = lookup_identifier(
-                        session, values["kind"], values["value"], project["uuid"]
-                    )
-                    uuid = (
-                        existing.uuid
-                        if existing is not None
-                        else create_identifier(session, **values)["uuid"]
-                    )
+                    uuid = create_identifier(session, **values)["uuid"]
                 else:
                     create, _request_many = creators[type_]
                     match = None

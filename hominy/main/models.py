@@ -138,7 +138,12 @@ class Note(Base):
 
 class Source(Base):
     """Provenance for an Element (including a Relationship): where a fact came
-    from, when it was retrieved, and how much it's trusted."""
+    from, when it was retrieved, and how much it's trusted.
+
+    ``quote`` is the exact supporting text, ``method`` how the fact was
+    obtained (``manual``, ``import:maigret``, ``mining:regex-email``...), and
+    ``description`` anything else, such as where in the document it is.
+    """
 
     __tablename__ = "source"
     __table_args__ = (
@@ -159,6 +164,8 @@ class Source(Base):
         ForeignKey("datafile.id", ondelete="SET NULL")
     )
     description: Mapped[str | None] = mapped_column(Text)
+    quote: Mapped[str | None] = mapped_column(Text)
+    method: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     element: Mapped[Element] = relationship(

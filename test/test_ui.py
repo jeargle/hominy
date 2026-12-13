@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from hominy.datafile.api import create_datafile, request_datafile
-from hominy.identifier.api import create_identifier
+from hominy.identifier.api import create_identifier, request_aliases
 from hominy.main.api import (
     InvalidValueError,
     NotFoundError,
@@ -595,6 +595,19 @@ def test_sources_section(client, session, sample, project):
     assert "2024-03-01 12:30 UTC" in section and "0.80" in section
     source = request_sources(session, uses)[0]
     assert source["datafile_uuid"] == datafile["uuid"]
+    assert source["method"] == "manual"  # the default for the form
+
+    quoted = client.post(
+        f"/elements/{uses}/sources",
+        data={"quote": "Email me at jd@example.com", "method": "mining:regex-email"},
+        headers=HX,
+    ).text
+    assert "<blockquote" in quoted and "Email me at jd@example.com" in quoted
+    assert "mining:regex-email" in quoted
+    client.post(
+        f"/elements/{uses}/sources/{request_sources(session, uses)[1]['id']}/delete",
+        headers=HX,
+    )
 
     bad = client.post(f"/elements/{uses}/sources", data={"confidence": "3"}, headers=HX)
     assert 'role="alert"' in bad.text
@@ -716,3 +729,44 @@ def test_undirected_relationship_display(client, session, sample, project):
     assert ">pat<" in row[1].split("</tr>", 1)[0]
     edges = client.get(f"/api/elements/{jd}/graph").json()["edges"]
     assert any(e["kind"] == "partner_of" and e["undirected"] for e in edges)
+
+
+def test_identifier_page_lists_same_value(client, session, sample, project):
+    email = sample["email"]["uuid"]
+    page = client.get(f"/identifiers/{email}").text
+    assert "No other identifier has this value." in page
+    other = create_identifier(
+        session, project_uuids=[project], kind="email", value="JD@example.com"
+    )
+    bob = create_person(session, project_uuids=[project], name="bob")
+    create_relationship(
+        session, from_uuid=bob["uuid"], to_uuid=other["uuid"], kind="uses"
+    )
+    page = client.get(f"/identifiers/{email}").text
+    assert f'/identifiers/{other["uuid"]}"' in page
+    assert "held by" in page and f'/people/{bob["uuid"]}"' in page
+
+
+def test_aliases_section(client, session, sample):
+    jd = sample["jd"]["uuid"]
+    page = client.get(f"/people/{jd}").text
+    assert 'id="aliases"' in page and "Add alias" in page
+    section = client.post(
+        f"/elements/{jd}/aliases", data={"name": "Janie"}, headers=HX
+    ).text
+    assert "Janie" in section
+    [alias] = request_aliases(session, jd)
+    assert (
+        client.post(
+            f"/elements/{jd}/aliases", data={"name": ""}, headers=HX
+        ).text.count('role="alert"')
+        == 1
+    )
+    section = client.post(
+        f"/elements/{jd}/aliases/{alias['uuid']}/delete", headers=HX
+    ).text
+    assert "Janie" not in section and request_aliases(session, jd) == []
+    # Not on pages of things without aliases.
+    assert (
+        'id="aliases"' not in client.get(f"/identifiers/{sample['email']['uuid']}").text
+    )

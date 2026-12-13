@@ -1,0 +1,24 @@
+<section class="box" id="aliases">
+  <h2>Aliases <span class="muted">{{ s.aliases|length }}</span></h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if s.aliases %}
+  <ul class="plain">
+    {% for a in s.aliases %}
+    <li>
+      <a href="{{ element_url(a) }}">{{ a.value }}</a>
+      <form class="inline" method="post" action="{{ prefix }}/elements/{{ s.element_uuid }}/aliases/{{ a.uuid }}/delete"
+            hx-post="{{ prefix }}/elements/{{ s.element_uuid }}/aliases/{{ a.uuid }}/delete" hx-target="#aliases" hx-swap="outerHTML">
+        <button class="link-button" aria-label="Remove {{ a.value }}">remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">Other names this {{ s.type }} goes by: nicknames, maiden names, former names.</p>
+  {% endif %}
+  <form method="post" action="{{ prefix }}/elements/{{ s.element_uuid }}/aliases" class="compact"
+        hx-post="{{ prefix }}/elements/{{ s.element_uuid }}/aliases" hx-target="#aliases" hx-swap="outerHTML">
+    <input name="name" placeholder="Add an alias" aria-label="New alias">
+    <button>Add alias</button>
+  </form>
+</section>
