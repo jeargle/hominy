@@ -269,6 +269,15 @@ created with the `username` shortcut follow their owner the same way; give
 importers use one username node for every account in a report, and reuse it
 for the same person on later imports.
 
+Other names of a person or organization (nicknames, maiden or former
+names) are `name` identifiers (whitespace collapsed, case kept) that it
+`uses`: `add_alias(session, uuid, "Tricky Dick")`, `request_aliases` and
+`remove_alias` in `hominy.identifier.api` (REST: `GET`/`POST
+/api/elements/{uuid}/aliases`, `DELETE /api/elements/{uuid}/aliases/{alias}`),
+and the Aliases box on the Person and Organization pages.
+`request_name_list` (`GET /api/elements/{uuid}/names`) gives its name, full
+name and aliases.
+
 Two nodes with the same value are candidates for merging:
 `request_same_value(session, uuid)` (REST: `GET
 /api/identifiers/{uuid}/same-value`) lists the others in the identifier's

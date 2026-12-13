@@ -211,3 +211,87 @@ def find_or_create_identifier(
     session.add(identifier)
     session.flush()
     return identifier
+
+
+#
+# Aliases: "name" identifiers a person or organization uses
+#
+
+ALIAS_HOLDERS = ("person", "organization")
+
+
+def _holder(session: Session, uuid: UUID | str) -> Element:
+    element = base.get_element(session, Element, uuid)
+    if element.type not in ALIAS_HOLDERS:
+        raise base.InvalidValueError(
+            f"only a person or organization has aliases, not a {element.type}"
+        )
+    return element
+
+
+def _alias_links(session: Session, holder: Element):
+    from hominy.relationship.models import Relationship
+
+    return session.scalars(
+        select(Relationship)
+        .where(
+            Relationship.from_id == holder.id,
+            Relationship.kind == "uses",
+            Relationship.to_id.in_(
+                select(Identifier.id).where(Identifier.kind == "name")
+            ),
+        )
+        .order_by(Relationship.id)
+    ).all()
+
+
+def request_aliases(session: Session, uuid: UUID | str) -> list[dict]:
+    """The ``name`` Identifiers a person or organization ``uses``."""
+    holder = _holder(session, uuid)
+    aliases = dict.fromkeys(rel.to_element for rel in _alias_links(session, holder))
+    return [IDENTIFIER.as_dict(alias) for alias in aliases]
+
+
+def add_alias(session: Session, uuid: UUID | str, name: str) -> dict:
+    """Give a person or organization another name: a ``name`` Identifier in
+    its projects, linked to it with ``uses``. Adding a name it already has
+    changes nothing. Returns the Identifier."""
+    from hominy.relationship.models import Relationship
+
+    holder = _holder(session, uuid)
+    if not name or not normalize("name", name)[1]:
+        raise base.MissingFieldError("an alias needs a name")
+    alias = find_or_create_identifier(
+        session, "name", name, list(holder.projects), owner=holder
+    )
+    if alias not in {rel.to_element for rel in _alias_links(session, holder)}:
+        session.add(Relationship(from_element=holder, to_element=alias, kind="uses"))
+    base.save(session, None, alias)
+    return IDENTIFIER.as_dict(alias)
+
+
+def remove_alias(session: Session, uuid: UUID | str, alias_uuid: UUID | str) -> None:
+    """Stop a person or organization using a name. The ``name`` Identifier is
+    deleted too unless something else still holds it."""
+    holder = _holder(session, uuid)
+    alias = base.get_element(session, Identifier, alias_uuid)
+    links = [rel for rel in _alias_links(session, holder) if rel.to_id == alias.id]
+    if not links:
+        raise base.NotFoundError(f"{alias.value!r} isn't an alias of {holder.name!r}")
+    for rel in links:
+        session.delete(rel)
+    session.flush()
+    session.expire(alias)
+    if not owners_of(session, alias) and not alias.accounts:
+        session.delete(alias)
+    session.commit()
+    session.expire_all()
+
+
+def request_name_list(session: Session, uuid: UUID | str) -> list[str]:
+    """Every name of a person or organization: its name, full name (people)
+    and aliases, without repeats. Text mining looks for these."""
+    holder = _holder(session, uuid)
+    names = [holder.name, getattr(holder, "fullname", None)]
+    names += [alias["value"] for alias in request_aliases(session, uuid)]
+    return list(dict.fromkeys(n for n in names if n))

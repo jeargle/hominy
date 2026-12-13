@@ -15,7 +15,16 @@ if TYPE_CHECKING:
 
 #: Kinds with built-in normalization. Other kinds are allowed and only have
 #: surrounding whitespace stripped.
-KNOWN_KINDS = ("email", "phone", "username", "domain", "ip", "url", "other")
+KNOWN_KINDS = (
+    "email",
+    "phone",
+    "username",
+    "name",
+    "domain",
+    "ip",
+    "url",
+    "other",
+)
 
 
 def normalize(kind: str, value: str) -> tuple[str, str]:
@@ -23,7 +32,8 @@ def normalize(kind: str, value: str) -> tuple[str, str]:
 
     Emails and domains are lowercased, phone numbers keep only digits (and a
     leading ``+``), usernames are kept as typed apart from whitespace and a
-    leading ``@``.
+    leading ``@``. Names (aliases of a person or organization) keep their
+    case, with runs of whitespace collapsed to one space.
     """
     kind = kind.strip().lower()
     value = value.strip()
@@ -34,6 +44,8 @@ def normalize(kind: str, value: str) -> tuple[str, str]:
         value = ("+" if plus else "") + re.sub(r"\D", "", value)
     elif kind == "username":
         value = value.removeprefix("@")
+    elif kind == "name":
+        value = " ".join(value.split())
     return kind, value
 
 

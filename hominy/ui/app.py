@@ -230,6 +230,14 @@ def sources_context(session: Session, uuid: UUID) -> dict:
     }
 
 
+def aliases_context(session: Session, uuid: UUID) -> dict:
+    return {
+        "element_uuid": uuid,
+        "type": api.request_element(session, uuid)["type"],
+        "aliases": identifier_api.request_aliases(session, uuid),
+    }
+
+
 def same_value_context(session: Session, uuid: UUID) -> dict:
     """Other identifiers with the same value (merge candidates) and who holds
     each."""
@@ -534,6 +542,41 @@ def delete_note(request: Request, session: SessionDep, uuid: UUID, note_id: int)
         "_notes.html",
         _element_page(session, uuid),
         notes_context(session, uuid),
+    )
+
+
+@router.post("/elements/{uuid}/aliases")
+async def add_alias(request: Request, session: SessionDep, uuid: UUID):
+    form = await request.form()
+    error = None
+    try:
+        identifier_api.add_alias(session, uuid, str(form.get("name", "")))
+    except FORM_ERRORS as e:
+        session.rollback()
+        error = forms.error_message(e)
+    return section(
+        request,
+        "_aliases.html",
+        _element_page(session, uuid),
+        aliases_context(session, uuid),
+        error,
+    )
+
+
+@router.post("/elements/{uuid}/aliases/{alias_uuid}/delete")
+def remove_alias(request: Request, session: SessionDep, uuid: UUID, alias_uuid: UUID):
+    error = None
+    try:
+        identifier_api.remove_alias(session, uuid, alias_uuid)
+    except FORM_ERRORS as e:
+        session.rollback()
+        error = forms.error_message(e)
+    return section(
+        request,
+        "_aliases.html",
+        _element_page(session, uuid),
+        aliases_context(session, uuid),
+        error,
     )
 
 
@@ -1080,6 +1123,8 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
         context["counts"] = api.count_elements(session, uuid)
     if uitype.type == "identifier":
         context["same_value"] = same_value_context(session, uuid)
+    if uitype.type in identifier_api.ALIAS_HOLDERS:
+        context["aliases"] = aliases_context(session, uuid)
     return context
 
 

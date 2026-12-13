@@ -73,6 +73,10 @@
     </section>
     {% endfor %}
 
+    {% if aliases is defined %}
+    {% with s=aliases, error=none %}{% include "_aliases.html" %}{% endwith %}
+    {% endif %}
+
     {% if same_value is defined %}
     <section class="box" id="same-value">
       <h2>Same value elsewhere <span class="muted">{{ same_value.rows|length }}</span></h2>

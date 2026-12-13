@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from hominy.datafile.api import create_datafile, request_datafile
-from hominy.identifier.api import create_identifier
+from hominy.identifier.api import create_identifier, request_aliases
 from hominy.main.api import (
     InvalidValueError,
     NotFoundError,
@@ -745,3 +745,28 @@ def test_identifier_page_lists_same_value(client, session, sample, project):
     page = client.get(f"/identifiers/{email}").text
     assert f'/identifiers/{other["uuid"]}"' in page
     assert "held by" in page and f'/people/{bob["uuid"]}"' in page
+
+
+def test_aliases_section(client, session, sample):
+    jd = sample["jd"]["uuid"]
+    page = client.get(f"/people/{jd}").text
+    assert 'id="aliases"' in page and "Add alias" in page
+    section = client.post(
+        f"/elements/{jd}/aliases", data={"name": "Janie"}, headers=HX
+    ).text
+    assert "Janie" in section
+    [alias] = request_aliases(session, jd)
+    assert (
+        client.post(
+            f"/elements/{jd}/aliases", data={"name": ""}, headers=HX
+        ).text.count('role="alert"')
+        == 1
+    )
+    section = client.post(
+        f"/elements/{jd}/aliases/{alias['uuid']}/delete", headers=HX
+    ).text
+    assert "Janie" not in section and request_aliases(session, jd) == []
+    # Not on pages of things without aliases.
+    assert (
+        'id="aliases"' not in client.get(f"/identifiers/{sample['email']['uuid']}").text
+    )

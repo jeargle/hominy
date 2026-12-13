@@ -7,10 +7,15 @@ from pydantic import ValidationError
 
 from hominy.datafile.api import create_datafile
 from hominy.identifier.api import (
+    add_alias,
     create_identifier,
     find_or_create_identifier,
     lookup_identifier,
+    remove_alias,
+    request_aliases,
+    request_identifier,
     request_identifiers,
+    request_name_list,
     request_same_value,
     update_identifier,
 )
@@ -62,6 +67,7 @@ from hominy.webpage.api import create_account, create_platform
         ("phone", "+1 (512) 555-0100", ("phone", "+15125550100")),
         ("username", "@JaneD", ("username", "JaneD")),
         ("pgp", " ABCD 1234 ", ("pgp", "ABCD 1234")),
+        ("Name", "  Tricky   Dick ", ("name", "Tricky Dick")),
     ],
 )
 def test_identifier_normalized(session, kind, value, expected, project):
@@ -359,6 +365,60 @@ def test_project_rules(session):
         case1["uuid"],
         case2["uuid"],
     ]
+
+
+def test_aliases(session, project):
+    nixon = create_person(
+        session, project_uuids=[project], name="Nixon", fullname="Richard Nixon"
+    )
+    uuid = nixon["uuid"]
+    tricky = add_alias(session, uuid, " Tricky  Dick")
+    assert (tricky["kind"], tricky["value"]) == ("name", "Tricky Dick")
+    assert tricky["project_uuids"] == [project]
+    assert add_alias(session, uuid, "Tricky Dick")["uuid"] == tricky["uuid"]
+    add_alias(session, uuid, "RN")
+    assert [a["value"] for a in request_aliases(session, uuid)] == [
+        "Tricky Dick",
+        "RN",
+    ]
+    [link] = request_relationships(session, element_uuid=tricky["uuid"])
+    assert (link["from_uuid"], link["kind"]) == (uuid, "uses")
+    assert request_name_list(session, uuid) == [
+        "Nixon",
+        "Richard Nixon",
+        "Tricky Dick",
+        "RN",
+    ]
+
+    # Another person with the same alias gets their own node.
+    dick = create_person(session, project_uuids=[project], name="Dick")
+    other = add_alias(session, dick["uuid"], "Tricky Dick")
+    assert other["uuid"] != tricky["uuid"]
+    assert [i["uuid"] for i in request_same_value(session, tricky["uuid"])] == [
+        other["uuid"]
+    ]
+
+    # Removing an alias deletes its node unless someone else holds it.
+    remove_alias(session, uuid, tricky["uuid"])
+    assert [a["value"] for a in request_aliases(session, uuid)] == ["RN"]
+    with pytest.raises(NotFoundError):
+        request_identifier(session, tricky["uuid"])
+    create_relationship(
+        session, from_uuid=uuid, to_uuid=other["uuid"], kind="uses"
+    )  # shared on purpose
+    remove_alias(session, dick["uuid"], other["uuid"])
+    assert request_identifier(session, other["uuid"])["value"] == "Tricky Dick"
+    with pytest.raises(NotFoundError):
+        remove_alias(session, dick["uuid"], other["uuid"])
+
+    acme = create_organization(session, project_uuids=[project], name="Acme")
+    add_alias(session, acme["uuid"], "Acme Corp.")
+    assert request_name_list(session, acme["uuid"]) == ["Acme", "Acme Corp."]
+    place = create_place(session, project_uuids=[project], name="Whittier")
+    with pytest.raises(InvalidValueError):
+        add_alias(session, place["uuid"], "W")
+    with pytest.raises(MissingFieldError):
+        add_alias(session, uuid, "   ")
 
 
 def test_identifiers_are_per_project(session):
