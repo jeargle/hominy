@@ -27,6 +27,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from hominy.datafile import api as datafile_api
+from hominy.event import api as event_api
 from hominy.main import api
 from hominy.main.api import NotFoundError
 from hominy.main.web import SessionDep
@@ -144,6 +145,18 @@ def format_datetime(value: datetime | None) -> str:
     return value.strftime("%Y-%m-%d %H:%M UTC")
 
 
+def format_event_dates(event: dict) -> str:
+    """An event's dates for display: "1972-06-17", "1972 – 1974-08",
+    "c. 1972" when they're approximate, or "" when unknown."""
+    start, end = event.get("start"), event.get("end")
+    if not start:
+        return ""
+    text = start.replace("T", " ")
+    if end:
+        text += " – " + end.replace("T", " ")
+    return ("c. " if event.get("approximate") else "") + text
+
+
 @pass_context
 def element_url_in_context(ctx, element: dict) -> str:
     """``element_url`` for templates: inside the current project, or else
@@ -161,6 +174,7 @@ templates.env.globals.update(
     label_of=label_of,
 )
 templates.env.filters["datetime"] = format_datetime
+templates.env.filters["event_dates"] = format_event_dates
 
 
 def render(request: Request, name: str, status_code: int = 200, **context):
@@ -1020,6 +1034,8 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
             fields.append(("URL", "url", value))
         elif key == "profile_url":
             fields.append(("Profile URL", "text", value))
+        elif isinstance(value, bool):
+            fields.append((forms._label(key), "text", "yes" if value else None))
         else:
             fields.append((forms._label(key), "text", value))
     context = {
@@ -1033,6 +1049,8 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
     }
     if uitype.type != "relationship":
         context["relationships"] = relationships_context(session, uuid)
+    if uitype.type not in ("event", "relationship", "project"):
+        context["timeline"] = event_api.request_timeline(session, uuid)
     if uitype.type != "project":
         context["projects"] = projects_context(session, uuid)
     if "element_uuids" in record:

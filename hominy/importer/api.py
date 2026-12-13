@@ -322,6 +322,7 @@ def import_sherlock(
 #: points to something already created.
 DATASET_TYPES = (
     "place",
+    "event",
     "webpage",
     "organization",
     "platform",
@@ -341,6 +342,7 @@ def _dataset_creators() -> dict:
     # Imported here: these packages build on hominy.main and the importer
     # shouldn't make them load in a different order.
     from hominy.datafile.api import create_datafile
+    from hominy.event.api import create_event
     from hominy.organization.api import create_organization, request_organizations
     from hominy.person.api import create_person
     from hominy.place.api import create_place, request_places
@@ -353,6 +355,7 @@ def _dataset_creators() -> dict:
 
     return {
         "place": (create_place, request_places),
+        "event": (create_event, None),
         "webpage": (create_webpage, None),
         "organization": (create_organization, request_organizations),
         "platform": (create_platform, request_platforms),
@@ -396,6 +399,8 @@ def import_dataset(session: Session, data: dict | str | bytes) -> dict:
             "ruth": {"type": "person", "name": "Ruth", "sex": "f",
                      "notes": ["..."], "sources": [{"url": "...", ...}]},
             "pgh": {"type": "place", "name": "Pittsburgh, PA", "city": ...},
+            "wedding": {"type": "event", "name": "Wedding", "start": "1956-06",
+                        "approximate": true},
             "acct": {"type": "account", "username": "ruthb",
                      "platform": "reddit", "person": "ruth"},
             ...

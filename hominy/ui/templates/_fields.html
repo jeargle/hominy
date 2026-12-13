@@ -3,7 +3,9 @@
 {% set fid = id_prefix ~ "-" ~ f.name %}
 {% set value = values.get(f.name, "") or "" %}
 <div class="field">
-  {% if f.widget == "element" %}
+  {% if f.widget == "checkbox" %}
+  <label class="check"><input type="checkbox" id="{{ fid }}" name="{{ f.name }}"{% if value in (true, "True", "true", "on") %} checked{% endif %}> {{ f.label }}</label>
+  {% elif f.widget == "element" %}
   <span class="label">{{ f.label }}{% if f.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</span>
   {% with field=f.name, current=names.get(value), label=f.label, scope=scope, end=f.pick_end or "", kind_id=(id_prefix ~ "-kind") if f.pick_end else "" %}{% include "_picker.html" %}{% endwith %}
   {% else %}

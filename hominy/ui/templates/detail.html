@@ -38,7 +38,7 @@
 {% endif %}
 <div class="add-linked">
   <span class="muted">Add linked:</span>
-  {% for t in TYPES if t.type in ("person", "organization", "place", "identifier", "account", "webpage", "datafile") %}
+  {% for t in TYPES if t.type in ("person", "organization", "place", "event", "identifier", "account", "webpage", "datafile") %}
   <a class="button small" href="{{ prefix }}/{{ t.plural }}/new?link={{ uuid }}" hx-get="{{ prefix }}/{{ t.plural }}/new?link={{ uuid }}" hx-target="#dialog">{{ t.label }}</a>
   {% endfor %}
 </div>
@@ -75,6 +75,21 @@
 
     {% if members is defined %}
     {% with s=members, error=none %}{% include "_members.html" %}{% endwith %}
+    {% endif %}
+
+    {% if timeline %}
+    <section class="box" id="timeline">
+      <h2>Timeline <span class="muted">{{ timeline|length }}</span></h2>
+      <ol class="timeline">
+        {% for ev in timeline %}
+        <li>
+          <span class="when muted">{{ ev|event_dates or "date unknown" }}</span>
+          <span class="dot type-event"></span><a href="{{ element_url(ev) }}">{{ label_of(ev) }}</a>
+          <span class="kind">{{ ev.kinds|join(", ") }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
     {% endif %}
 
     {% if relationships is defined %}

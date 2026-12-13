@@ -17,6 +17,7 @@
   --c-person: #257de0;
   --c-organization: #f47230;
   --c-place: #00b894;
+  --c-event: #a0522d;
   --c-account: #f2a600;
   --c-identifier: #ee7fac;
   --c-platform: #008a17;
@@ -43,6 +44,7 @@
     --c-person: #338ced;
     --c-organization: #e76624;
     --c-place: #00a888;
+    --c-event: #cd7f56;
     --c-account: #d28e05;
     --c-identifier: #e24d8b;
     --c-platform: #0aac23;
@@ -136,6 +138,7 @@ form.inline { display: inline; }
 .dot.type-person { background: var(--c-person); }
 .dot.type-organization { background: var(--c-organization); }
 .dot.type-place { background: var(--c-place); }
+.dot.type-event { background: var(--c-event); }
 .dot.type-account { background: var(--c-account); }
 .dot.type-identifier { background: var(--c-identifier); }
 .dot.type-platform { background: var(--c-platform); }
@@ -238,6 +241,7 @@ label.pick, form.compact label.pick { display: block; padding: 0.15rem 0; color:
 form.edit { max-width: 40rem; display: flex; flex-direction: column; gap: 0.8rem; }
 .field { display: flex; flex-direction: column; gap: 0.2rem; }
 .field label, .field .label { font-weight: 600; font-size: 0.9rem; }
+.field label.check { font-weight: normal; font-size: 0.95rem; }
 .req { color: var(--danger); }
 .actions { display: flex; gap: 0.8rem; align-items: center; }
 fieldset.link { border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 0.6rem; }
@@ -289,6 +293,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 #graph .node.type-person circle { fill: var(--c-person); }
 #graph .node.type-organization circle { fill: var(--c-organization); }
 #graph .node.type-place circle { fill: var(--c-place); }
+#graph .node.type-event circle { fill: var(--c-event); }
 #graph .node.type-account circle { fill: var(--c-account); }
 #graph .node.type-identifier circle { fill: var(--c-identifier); }
 #graph .node.type-platform circle { fill: var(--c-platform); }
@@ -300,3 +305,9 @@ main > section { margin-bottom: 1.5rem; }
 .graph-panel h3 { font-size: 0.85rem; color: var(--muted); margin-top: 1rem; }
 .graph-panel ul.plain li { font-size: 0.9rem; }
 #graph .node:focus { outline: none; } /* focus selects the node, which shows its own ring */
+
+/* Timeline of the events an element is linked to */
+ol.timeline { list-style: none; margin: 0; padding: 0; }
+ol.timeline li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; padding: 0.25rem 0; border-bottom: 1px solid var(--border); }
+ol.timeline li:last-child { border-bottom: none; }
+ol.timeline .when { min-width: 11rem; font-variant-numeric: tabular-nums; }
