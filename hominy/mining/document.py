@@ -107,16 +107,7 @@ class Document:
 
     def describe(self, offset: int) -> str:
         """``locate`` as text: "page 3, line 120"."""
-        where = self.locate(offset)
-        parts = [
-            f"{k} {where[k]}" for k in ("channel", "chapter", "page") if k in where
-        ]
-        parts.append(f"line {where['line']}")
-        if "time" in where:
-            parts.append(f"at {where['time']}")
-        if "speaker" in where:
-            parts.append(f"speaker {where['speaker']}")
-        return ", ".join(parts)
+        return describe_location(self.locate(offset))
 
     def metadata(self) -> dict:
         result = {
@@ -135,6 +126,18 @@ class Document:
         if speakers:
             result["speakers"] = speakers
         return result
+
+
+def describe_location(where: dict) -> str:
+    """A ``Document.locate`` result as text: "page 3, line 120"."""
+    parts = [f"{k} {where[k]}" for k in ("channel", "chapter", "page") if k in where]
+    if "line" in where:
+        parts.append(f"line {where['line']}")
+    if "time" in where:
+        parts.append(f"at {where['time']}")
+    if "speaker" in where:
+        parts.append(f"speaker {where['speaker']}")
+    return ", ".join(parts)
 
 
 def page_anchors(text: str) -> list[Anchor]:

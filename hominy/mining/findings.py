@@ -24,7 +24,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 
-from hominy.mining.document import Document
+from hominy.mining.document import Document, describe_location
 
 #: How much a perfect match of each extractor is worth.
 BASE_WEIGHTS = {
@@ -131,14 +131,29 @@ def to_source(
     ``finding`` came from ``document``: the sentence is the quote, the
     extractor the method, and where it is the description. ``confidence``
     defaults to the finding's score; pass a claim's to use that."""
-    where = document.describe(finding.start)
-    rule = finding.about.get("rule")
+    result = source_fields(
+        finding.to_dict() | {"location": document.locate(finding.start)},
+        {"url": document.url, "datafile_uuid": document.datafile_uuid},
+        confidence,
+    )
+    result["retrieved_at"] = document.retrieved_at
+    return result
+
+
+def source_fields(
+    finding: dict, document: dict, confidence: float | None = None
+) -> dict:
+    """``to_source`` for a finding and its document's metadata as dicts (a
+    ``Finding.to_dict()`` and a ``Document.metadata()``), as proposals keep
+    them."""
+    where = describe_location(finding.get("location") or {})
+    rule = finding["about"].get("rule")
     return {
-        "url": document.url,
-        "retrieved_at": document.retrieved_at,
-        "confidence": finding.score if confidence is None else confidence,
-        "datafile_uuid": document.datafile_uuid,
+        "url": document.get("url"),
+        "retrieved_at": document.get("retrieved_at"),
+        "confidence": finding["score"] if confidence is None else confidence,
+        "datafile_uuid": document.get("datafile_uuid"),
         "description": f"{where} (rule {rule})" if rule else where,
-        "quote": finding.snippet or finding.text,
-        "method": f"mining:{finding.extractor}"[:64],
+        "quote": finding.get("snippet") or finding["text"],
+        "method": f"mining:{finding['extractor']}"[:64],
     }

@@ -13,6 +13,15 @@
   <div class="actions">
     <a class="button" href="{{ element_url(record) }}/edit">Edit</a>
     {% if uitype.type != "relationship" %}<a class="button" href="{{ prefix }}/graph/{{ uuid }}">Graph</a>{% endif %}
+    {% if uitype.type in ("person", "organization", "place", "event", "project") %}
+    <a class="button" href="{{ prefix }}/proposals/new?subject={{ uuid }}" hx-get="{{ prefix }}/proposals/new?subject={{ uuid }}" hx-target="#dialog">Mine a document</a>
+    {% endif %}
+    {% if uitype.type in ("person", "organization", "place", "event", "account", "project") %}
+    <form method="post" action="{{ prefix }}/proposals/fusion" class="inline">
+      {% if uitype.type != "project" %}<input type="hidden" name="subject" value="{{ uuid }}">{% endif %}
+      <button title="{{ 'Look for elements of this project that may be the same' if uitype.type == 'project' else 'Look for other ' ~ uitype.label_plural.lower() ~ ' that may be this one' }}">Find duplicates</button>
+    </form>
+    {% endif %}
     <form method="post" action="{{ element_url(record) }}/delete" class="inline"
           onsubmit="return confirm('Delete this {{ uitype.label.lower() }}? {{ 'Only an empty project can be deleted.' if uitype.type == 'project' else 'Its notes, sources and relationships go too.' }}')">
       <button class="danger">Delete</button>
@@ -29,6 +38,11 @@
     <span class="card-title"><span class="dot type-{{ t.type }}"></span>{{ t.label_plural }}</span>
   </a>
   {% endfor %}
+  <a class="card" href="/projects/{{ uuid }}/proposals">
+    <span class="card-count">{{ open_proposals }}</span>
+    <span class="card-title">Proposals</span>
+    <span class="card-blurb">Changes from mining documents, to review.</span>
+  </a>
   <a class="card" href="/projects/{{ uuid }}/graph/{{ uuid }}">
     <span class="card-count">&nbsp;</span>
     <span class="card-title">Graph</span>

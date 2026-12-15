@@ -8,6 +8,7 @@ from hominy.organization import models as organization_models
 from hominy.person import models as person_models
 from hominy.place import models as place_models
 from hominy.project import models as project_models
+from hominy.proposal import models as proposal_models
 from hominy.relationship import models as relationship_models
 from hominy.user import models as user_models
 from hominy.webpage import models as webpage_models
@@ -24,6 +25,7 @@ __all__ = [
     "person_models",
     "place_models",
     "project_models",
+    "proposal_models",
     "relationship_models",
     "user_models",
     "webpage_models",

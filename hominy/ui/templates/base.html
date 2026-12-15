@@ -19,6 +19,7 @@
         <a href="{{ prefix }}/{{ t.plural }}"{% if uitype is defined and uitype.type == t.type %} aria-current="page"{% endif %}>{{ t.label_plural }}</a>
         {% endfor %}
         <a href="{{ prefix }}/graph/{{ current_project.uuid }}"{% if graph_meta is defined %} aria-current="page"{% endif %}>Graph</a>
+        <a href="{{ prefix }}/proposals"{% if proposal is defined or request.url.path.endswith("/proposals") %} aria-current="page"{% endif %}>Proposals</a>
       {% else %}
         <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Projects</a>
       {% endif %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ proposal.title or "Proposal" }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{{ prefix }}/proposals">Proposals</a></p>
+<div class="section-head">
+  <h1>{{ proposal.title or "Proposal" }} <span class="kind">{{ proposal.mode }}</span></h1>
+  <form method="post" action="{{ prefix }}/proposals/{{ proposal.uuid }}/delete" class="inline"
+        onsubmit="return confirm('Throw this proposal away? What it already committed stays.')">
+    <button class="danger">Delete</button>
+  </form>
+</div>
+<dl class="fields proposal-meta">
+  {% if subjects %}<dt>For</dt><dd>{% for s in subjects %}<span class="dot type-{{ s.type }}"></span><a href="{{ element_url(s) }}">{{ label_of(s) }}</a>{{ ", " if not loop.last }}{% endfor %}{% if proposal.input.depth %} <span class="muted">and what's within {{ proposal.input.depth }} link{{ "s" if proposal.input.depth > 1 }}{% if proposal.input.mined %} ({{ proposal.input.mined|length }} elements){% endif %}</span>{% endif %}</dd>{% endif %}
+  {% for d in proposal.documents %}
+  <dt>Document</dt>
+  <dd>{{ d.title or "(untitled)" }} <span class="muted">{{ d.format }}{% if d.url %} · <a href="{{ d.url }}" rel="noreferrer noopener" target="_blank" class="break">{{ d.url }}</a>{% endif %}</span></dd>
+  {% endfor %}
+  {% if proposal.input.kinds %}<dt>Kinds</dt><dd>{% for k in proposal.input.kinds %}<span class="kind">{{ k }}</span> {% endfor %}</dd>{% endif %}
+  <dt>Made</dt><dd>{{ proposal.created_at|datetime }}{% if proposal.created_by %} by {{ proposal.created_by }}{% endif %}{% if proposal.committed_at %} · last committed {{ proposal.committed_at|datetime }}{% endif %}</dd>
+</dl>
+{% include "_proposal_review.html" %}
+{% endblock %}
