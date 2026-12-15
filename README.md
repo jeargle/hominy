@@ -378,7 +378,8 @@ for accounts that have none, in the same project), `retrieved_at` and
 `hominy.mining` reads plain text for what it says about one subject (a
 person, organization, place or event) with classic NLP, no language models.
 It needs the optional `mining` dependencies: `uv sync --extra mining` (spaCy,
-its `en_core_web_sm` model, rapidfuzz, phonenumbers and dateparser).
+its `en_core_web_sm` model, rapidfuzz, phonenumbers and dateparser, and for
+the source adapters httpx2, trafilatura, pypdf and BeautifulSoup).
 
 - Mentions of the subject: its name, full name and aliases (`name`
   identifiers) matched exactly with a spaCy PhraseMatcher, nearly with
@@ -397,7 +398,7 @@ dependency pattern 0.6, co-occurrence 0.3...) times match quality. Findings
 of the same claim combine as `1 - prod(1 - c)`. `to_source(finding,
 document)` gives the `Source` fields (quote, `mining:<extractor>` method,
 location) for when findings are saved; nothing is written to the database
-yet.
+yet, apart from the raw file with `--save` (below).
 
 ```python
 from hominy.mining.document import Document
@@ -419,6 +420,64 @@ curl -u admin --data-binary @article.txt -H "Content-Type: text/plain" \
 
 Extra rule files (`--rules`, same form as `relations.json`) add patterns,
 including for custom kinds.
+
+#### IRC logs, web pages, PDF and EPUB
+
+`hominy.mining.adapters` turns other sources into a `Document`, keeping
+where each piece of text came from. The format is detected from the content,
+the file name or the content type, or given with `--format` (`format=` in
+the API): `text`, `irc`, `html`, `pdf` or `epub`.
+
+- **IRC logs** (irssi, WeeChat, ZNC and other `[time] <nick>` logs): one
+  line per message or `/me` action, joins and parts left out, each anchored
+  to its nick, time, channel and line in the log. The date and channel come
+  from the log or its file name (`#watergate_20240102.log`), or `--date`
+  and `--channel`. Every line is a sentence of its own. When a nick is the
+  subject (one of its usernames, compared loosely so `jdean_` and
+  `jdean|afk` are `jdean`, or a `--nick`), its "I", "me" and "my" are the
+  subject, so "i work for Acme" is a `works_for` finding, and its nick
+  anywhere in the log is a mention. With `--subject`, the result's
+  `speaker_accounts` lists the accounts in the subject's projects that each
+  nick may be.
+- **Web pages**: `--fetch URL` (or `fetch=true&url=...`) gets the page with
+  httpx2, following redirects; a saved `.html` file works too. trafilatura
+  picks out the main text (all the visible text when it finds no article)
+  and the title, author, site name and the date the page states. A URL that
+  turns out to be a PDF or EPUB is read as one.
+- **PDF** (pypdf): anchored by page, using the PDF's printed page labels
+  ("iv", "12") when it has them, and by chapter from the top-level outline
+  entries. Words hyphenated across lines are joined. A scanned PDF has no
+  text and needs OCR first.
+- **EPUB**: the chapters in reading order, each anchored with its title from
+  the table of contents (or its first heading). Read with `zipfile` and
+  BeautifulSoup, not EbookLib, whose license is the AGPL.
+
+`--save` (`save=true`) keeps the raw file as a DataFile in the subject's
+projects (or `--project`), linked to the subject, and the findings'
+`Source` fields point at it. Files go under `HOMINY_FILES_DIR` (default
+`files`, relative to where you run hominy), at `<sha256>/<name>`, so the
+same file is stored once.
+
+```sh
+uv run hominy-mine --subject <uuid> --save '#watergate_20240102.log'
+uv run hominy-mine --subject <uuid> --nick johnd --network libera chat.log
+uv run hominy-mine --subject <uuid> --fetch https://example.org/about
+uv run hominy-mine --subject <uuid> --kind works_for report.pdf
+curl -u admin --data-binary @book.epub -H "Content-Type: application/epub+zip" \
+    "http://127.0.0.1:8000/api/mine?subject=<uuid>&save=true&filename=book.epub"
+```
+
+```python
+from hominy.mining.adapters import fetch_document, read_path
+from hominy.mining.store import save_datafile
+
+doc, data = read_path("#watergate_20240102.log")
+doc.datafile_uuid = save_datafile(
+    session, data, "#watergate_20240102.log", project_uuids=[case["uuid"]]
+)["uuid"]
+result = mine_element(session, jd["uuid"], doc)
+doc, fetched = fetch_document("https://example.org/about")
+```
 
 ## HTTP API overview
 
@@ -500,6 +559,7 @@ hominy/
   datafile/      DataFile
   importer/      Sherlock and Maigret import (api.py, app.py; no models)
   mining/        text mining (no models): extract.py, relations.json,
+                 adapters/ (IRC, web, PDF, EPUB), store.py (DataFiles),
                  hominy-mine (cli.py), POST /api/mine (app.py)
   user/          users, logins, login pages (web.py), hominy-admin (cli.py)
   ui/            web interface: app.py (page routes), types.py, forms.py,

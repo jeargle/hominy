@@ -62,6 +62,8 @@ TITLES = {
     "rev",
 }
 PERSON_PRONOUNS = {"he", "him", "she", "her", "they", "them"}
+#: Words that are the speaker, in a line someone says.
+FIRST_PERSON = {"i", "me", "my", "mine", "myself"}
 #: Lowest fuzzy score (0-100) that counts as a mention.
 FUZZY_THRESHOLD = 85
 #: Longest snippet quoted for a finding.
@@ -104,7 +106,7 @@ def mine(
     kind_rules = kind_rules if kind_rules is not None else KINDS
     rules = rules if rules is not None else relations.load_rules()
 
-    doc = nlp(document.text)
+    doc = _parse(nlp, document)
     miner = _Miner(doc, document, subject, kind_set, kind_rules)
     mentions = miner.mentions(nlp)
     miner.add_mentions(mentions)
@@ -130,11 +132,18 @@ def mine_element(
     uuid: UUID | str,
     document: Document | str,
     kinds: Iterable[str] | None = None,
+    *,
+    nicks: Iterable[str] = (),
     **options,
 ) -> dict:
     """``mine`` for the element ``uuid``, its names and identifiers read from
     the database, with custom relationship kinds checked too. Unknown
-    ``kinds`` raise ``InvalidValueError``."""
+    ``kinds`` raise ``InvalidValueError``. ``nicks`` are chat nicks that are
+    the subject, besides its usernames.
+
+    For a chat log, ``speaker_accounts`` in the result maps each nick to the
+    accounts in the subject's projects it may be (see
+    ``adapters.irc.speaker_accounts``)."""
     from hominy.main.api import InvalidValueError
     from hominy.mining.subject import load_subject
     from hominy.relationship.api import kind_rules
@@ -148,7 +157,33 @@ def mine_element(
         subject = load_subject(session, uuid)
     except ValueError as e:
         raise InvalidValueError(str(e)) from None
-    return mine(document, subject, kinds, kind_rules=rules, **options)
+    if nicks:
+        subject.nicks = list(nicks)
+    result = mine(document, subject, kinds, kind_rules=rules, **options)
+    if not isinstance(document, str) and document.speakers():
+        from hominy.main.api import get_element
+        from hominy.main.models import Element
+        from hominy.mining.adapters.irc import speaker_accounts
+
+        projects = [p.uuid for p in get_element(session, Element, uuid).projects]
+        result["speaker_accounts"] = speaker_accounts(
+            session, document.speakers(), projects
+        )
+    return result
+
+
+def _parse(nlp, document: Document):
+    """Run spaCy over the document, with every line a new sentence when the
+    document says so (chat logs)."""
+    if not document.sentence_per_line:
+        return nlp(document.text)
+    doc = nlp.make_doc(document.text)
+    for token in doc[1:]:
+        if not token.is_space and "\n" in doc[token.i - 1].text_with_ws:
+            token.is_sent_start = True
+    for _, component in nlp.pipeline:
+        doc = component(doc)
+    return doc
 
 
 class _Miner:
@@ -237,7 +272,29 @@ class _Miner:
                 found.append(
                     _Mention(ent.start, ent.end, "name-partial", 1.0, surnames[surname])
                 )
+        found += self._speaker_mentions(found)
         return sorted(found, key=lambda m: m.start)
+
+    def _speaker_mentions(self, found: list[_Mention]) -> list[_Mention]:
+        """In a chat log: the subject's nicks, and "I", "me" and "my" in the
+        lines the subject says."""
+        nicks = {n for n in self.document.speakers() if self.subject.speaks_as(n)}
+        if not nicks:
+            return []
+        lowered = {n.lower() for n in nicks}
+        result = []
+        for token in self.doc:
+            if any(m.start <= token.i < m.end for m in found):
+                continue
+            if token.lower_ in lowered:
+                result.append(_Mention(token.i, token.i + 1, "nick", 1.0, token.text))
+            elif token.lower_ in FIRST_PERSON:
+                speaker = self.document.speaker_at(token.idx)
+                if speaker in nicks:
+                    result.append(
+                        _Mention(token.i, token.i + 1, "speaker", 1.0, speaker)
+                    )
+        return result
 
     def _surnames(self) -> dict[str, str]:
         """For a person, last names of the multi-word names (lowercased),
