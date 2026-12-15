@@ -1,0 +1,53 @@
+<form class="edit" method="post" action="{{ prefix }}/proposals/new" enctype="multipart/form-data"
+      hx-post="{{ prefix }}/proposals/new" hx-target="#dialog" hx-encoding="multipart/form-data"
+      hx-disabled-elt="find button.primary">
+  <div class="dialog-head">
+    <h2>Mine a document</h2>
+    <button type="button" class="link-button" data-close-dialog aria-label="Close">✕</button>
+  </div>
+  <p class="muted">Read a document for what it says about <span class="dot type-{{ subject.type }}"></span><strong>{{ label_of(subject) }}</strong>{% if subject.type == "project" %} and the rest of this project (at most 25 elements){% endif %}. Nothing changes until you review the proposal and commit it.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <input type="hidden" name="subject" value="{{ subject.uuid }}">
+  <div class="field">
+    <label for="m-file">File</label>
+    <input id="m-file" type="file" name="file" accept=".txt,.log,.html,.htm,.pdf,.epub,text/plain,text/html,application/pdf,application/epub+zip">
+    <span class="muted small-text">Text, an IRC log, a saved web page, a PDF or an EPUB.</span>
+  </div>
+  <div class="field">
+    <label for="m-url">URL</label>
+    <input id="m-url" name="url" value="{{ values.url or '' }}" placeholder="https://...">
+    <span class="muted small-text">Fetched when there's no file or text; otherwise where they came from.</span>
+  </div>
+  <details{% if values.text %} open{% endif %}>
+    <summary>Or paste text</summary>
+    <textarea name="text" rows="5">{{ values.text or '' }}</textarea>
+  </details>
+  <fieldset class="link">
+    <legend>What to look for</legend>
+    {% for value, label, help in modes %}
+    <label class="check"><input type="radio" name="mode" value="{{ value }}"{% if values.mode == value %} checked{% endif %}> <strong>{{ label }}</strong> <span class="muted">{{ help }}</span></label>
+    {% endfor %}
+    {% if subject.type != "project" %}
+    <label>Around
+      <select name="depth">
+        {% for d, text in [("0", "just this " ~ subject.type), ("1", "this and what it's linked to"), ("2", "two links out")] %}
+        <option value="{{ d }}"{% if values.depth == d %} selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    {% if kinds %}
+    <label>Relationship kinds <span class="muted">(none chosen: all)</span>
+      <select name="kinds" multiple size="5">
+        {% for k, hint in kinds %}<option value="{{ k }}"{% if k in (values.kinds or []) %} selected{% endif %}>{{ k }} ({{ hint }})</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+  </fieldset>
+  <label class="check"><input type="checkbox" name="save" value="1"{% if values.save %} checked{% endif %}> Keep the file as a data file</label>
+  <div class="actions">
+    <button class="primary">Mine</button>
+    <button type="button" data-close-dialog>Cancel</button>
+    <span class="muted htmx-indicator">Reading…</span>
+  </div>
+</form>

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Proposal{% endblock %}
+{% block content %}
+<h1>Couldn't make a proposal</h1>
+<p class="error" role="alert">{{ error }}</p>
+<p><a href="{{ prefix }}/proposals">Back to proposals</a></p>
+{% endblock %}

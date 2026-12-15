@@ -54,6 +54,7 @@ SCOPED_PAGES = {t.plural for t in TYPES if t.type != "project"} | {
     "pick",
     "elements",
     "relationship-kinds",
+    "proposals",
 }
 
 
@@ -1120,7 +1121,12 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
     if "element_uuids" in record:
         context["members"] = members_context(session, uitype, uuid)
     if uitype.type == "project":
+        from hominy.proposal.api import request_proposals
+
         context["counts"] = api.count_elements(session, uuid)
+        context["open_proposals"] = len(
+            request_proposals(session, project_uuid=uuid, status="open", limit=1000)
+        )
     if uitype.type == "identifier":
         context["same_value"] = same_value_context(session, uuid)
     if uitype.type in identifier_api.ALIAS_HOLDERS:

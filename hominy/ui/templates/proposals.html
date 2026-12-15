@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Proposals{% endblock %}
+{% block content %}
+<div class="section-head">
+  <h1>Proposals</h1>
+  {% if current_project %}
+  <form method="post" action="{{ prefix }}/proposals/fusion" class="inline">
+    <button>Find duplicates</button>
+  </form>
+  {% endif %}
+</div>
+<p class="muted">Changes found by mining documents, or by looking for elements that may be the same. Nothing in the graph changes until you accept items and commit them. To mine a document, open a person, organization, place or event and choose <em>Mine a document</em>.</p>
+{% if rows %}
+<table class="library">
+  <thead><tr><th>Proposal</th><th>Mode</th>{% if not current_project %}<th>Project</th>{% endif %}<th class="right">Pending</th><th class="right">Accepted</th><th class="right">Applied</th><th class="right">Rejected</th><th>Made</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td><a href="{{ prefix }}/proposals/{{ r.uuid }}">{{ r.title or "Proposal" }}</a></td>
+    <td><span class="kind">{{ r.mode }}</span></td>
+    {% if not current_project %}{% set p = projects.get(r.project_uuid) %}<td>{% if p %}<a href="/projects/{{ p.uuid }}/proposals">{{ label_of(p) }}</a>{% endif %}</td>{% endif %}
+    <td class="right">{{ r.counts.pending }}</td>
+    <td class="right">{{ r.counts.accepted }}</td>
+    <td class="right">{{ r.counts.applied }}</td>
+    <td class="right">{{ r.counts.rejected }}</td>
+    <td class="nowrap muted">{{ r.created_at|datetime }}{% if r.created_by %} · {{ r.created_by }}{% endif %}</td>
+    <td>{{ r.status }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No proposals yet.</p>
+{% endif %}
+{% endblock %}

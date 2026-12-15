@@ -169,19 +169,46 @@ def _members_of(obj: Element) -> list[Element]:
     return list(getattr(obj, "elements", [])) if obj.type == "project" else []
 
 
+def _check(session: Session, resource: Resource | None, *elements: Element) -> None:
+    """Flush, then check the project rules (and ``resource.check``) for the
+    given elements."""
+    session.flush()
+    check_project_rules(session, elements)
+    if resource is not None and resource.check is not None:
+        for element in elements:
+            resource.check(session, element)
+
+
 def save(session: Session, resource: Resource | None, *elements: Element) -> None:
     """Flush, check the project rules (and ``resource.check``) for the
     given elements, then commit. Any failure rolls the change back."""
     try:
-        session.flush()
-        check_project_rules(session, elements)
-        if resource is not None and resource.check is not None:
-            for element in elements:
-                resource.check(session, element)
+        _check(session, resource, *elements)
     except Exception:
         session.rollback()
         raise
     commit(session)
+
+
+def stage(session: Session, resource: Resource, values: dict) -> Element:
+    """``create`` without the commit: the new element is validated, added,
+    flushed and checked, so several changes can be committed (or rolled
+    back) together. On an error the caller rolls back."""
+    obj = resource.model()
+    _apply(session, resource, obj, values, creating=True)
+    session.add(obj)
+    _check(session, resource, obj, *_members_of(obj))
+    return obj
+
+
+def stage_update(
+    session: Session, resource: Resource, obj: Element, values: dict
+) -> Element:
+    """``update`` of an ORM element without the commit (see ``stage``)."""
+    before = _members_of(obj)
+    _apply(session, resource, obj, values)
+    _check(session, resource, obj, *before, *_members_of(obj))
+    return obj
 
 
 def create(session: Session, resource: Resource, values: dict) -> dict:
@@ -685,6 +712,16 @@ def _apply_source(session: Session, source: Source, values: dict) -> None:
         source.datafile = None if uuid is None else _get_ref(session, DataFile, uuid)
     for key, value in data.items():
         setattr(source, key, value)
+
+
+def stage_source(session: Session, element: Element, values: dict) -> Source:
+    """Add a Source (``SourceIn`` fields) to an ORM element and flush, without
+    committing (see ``stage``)."""
+    source = Source()
+    _apply_source(session, source, values)
+    element.sources.append(source)
+    session.flush()
+    return source
 
 
 def create_source(session: Session, element_uuid: UUID | str, **values) -> dict:

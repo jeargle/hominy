@@ -256,9 +256,25 @@ def add_alias(session: Session, uuid: UUID | str, name: str) -> dict:
     """Give a person or organization another name: a ``name`` Identifier in
     its projects, linked to it with ``uses``. Adding a name it already has
     changes nothing. Returns the Identifier."""
+    holder = _holder(session, uuid)
+    try:
+        alias = stage_alias(session, holder, name)
+    except Exception:
+        session.rollback()
+        raise
+    base.commit(session)
+    return IDENTIFIER.as_dict(alias)
+
+
+def stage_alias(session: Session, holder: Element, name: str) -> Identifier:
+    """``add_alias`` for an ORM person or organization, without the commit
+    (see ``hominy.main.api.stage``)."""
     from hominy.relationship.models import Relationship
 
-    holder = _holder(session, uuid)
+    if holder.type not in ALIAS_HOLDERS:
+        raise base.InvalidValueError(
+            f"only a person or organization has aliases, not a {holder.type}"
+        )
     if not name or not normalize("name", name)[1]:
         raise base.MissingFieldError("an alias needs a name")
     alias = find_or_create_identifier(
@@ -266,8 +282,8 @@ def add_alias(session: Session, uuid: UUID | str, name: str) -> dict:
     )
     if alias not in {rel.to_element for rel in _alias_links(session, holder)}:
         session.add(Relationship(from_element=holder, to_element=alias, kind="uses"))
-    base.save(session, None, alias)
-    return IDENTIFIER.as_dict(alias)
+    base._check(session, None, alias)
+    return alias
 
 
 def remove_alias(session: Session, uuid: UUID | str, alias_uuid: UUID | str) -> None:

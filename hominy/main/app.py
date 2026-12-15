@@ -13,6 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, FastAPI, Query, status
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from hominy.datafile.app import router as datafile_router
 from hominy.event import api as event_api
@@ -27,9 +28,11 @@ from hominy.organization.app import router as organization_router
 from hominy.person.app import router as person_router
 from hominy.place.app import router as place_router
 from hominy.project.app import router as project_router
+from hominy.proposal.app import router as proposal_router
 from hominy.relationship.app import router as relationship_router
 from hominy.ui.app import STATIC_DIR, ProjectScope
 from hominy.ui.app import router as ui_router
+from hominy.ui.proposals import router as ui_proposals_router
 from hominy.user.web import add_auth_handlers, public_router, require_user
 from hominy.user.web import router as user_router
 from hominy.webpage.app import router as webpage_router
@@ -87,6 +90,21 @@ def get_graph(
     return api.request_graph(
         session, uuid, depth=depth, max_nodes=max_nodes, project_uuid=project
     )
+
+
+class MergeIn(BaseModel):
+    drop_uuid: UUID = Field(description="The element to merge in and delete")
+
+
+@elements_router.post("/{uuid}/merge", response_model=schemas.ElementRead)
+def merge_element(uuid: UUID, body: MergeIn, session: SessionDep):
+    """Merge another element of the same type into this one: its
+    relationships, notes, sources, data files, projects and references move
+    here, empty fields are filled from it, and it is deleted. Its names
+    become aliases of a person or organization."""
+    from hominy.main.merge import merge_elements
+
+    return merge_elements(session, uuid, body.drop_uuid)
 
 
 @elements_router.get(
@@ -206,6 +224,7 @@ for router in [
     project_router,
     importer_router,
     mining_router,
+    proposal_router,
     elements_router,
     notes_router,
     sources_router,
@@ -217,5 +236,6 @@ app.include_router(user_router, dependencies=LOGGED_IN)
 
 # The web UI. Its routes include catch-alls like /{plural}, so it goes last.
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(ui_proposals_router, dependencies=LOGGED_IN)
 app.include_router(ui_router, dependencies=LOGGED_IN)
 app.add_middleware(ProjectScope)

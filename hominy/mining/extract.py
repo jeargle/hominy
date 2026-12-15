@@ -88,6 +88,7 @@ def mine(
     rules: list[relations.Rule] | None = None,
     kind_rules: Mapping[str, Kind] | None = None,
     nlp=None,
+    parsed=None,
 ) -> dict:
     """Findings about ``subject`` in ``document``.
 
@@ -95,7 +96,9 @@ def mine(
     with rules, and co-occurrence as ``related_to``). ``region`` reads phone
     numbers without a country code. ``rules`` are the relation rules
     (default: ``relations.load_rules()``) and ``kind_rules`` the kinds they
-    are checked against (default: the built-in kinds).
+    are checked against (default: the built-in kinds). ``parsed`` is the
+    document as ``parse`` gives it, to mine one document for several
+    subjects without parsing it each time.
 
     Returns ``{"subject", "document", "kinds", "findings", "claims"}``.
     """
@@ -106,7 +109,7 @@ def mine(
     kind_rules = kind_rules if kind_rules is not None else KINDS
     rules = rules if rules is not None else relations.load_rules()
 
-    doc = _parse(nlp, document)
+    doc = parsed if parsed is not None else parse(document, nlp)
     miner = _Miner(doc, document, subject, kind_set, kind_rules)
     mentions = miner.mentions(nlp)
     miner.add_mentions(mentions)
@@ -172,9 +175,10 @@ def mine_element(
     return result
 
 
-def _parse(nlp, document: Document):
+def parse(document: Document, nlp=None):
     """Run spaCy over the document, with every line a new sentence when the
     document says so (chat logs)."""
+    nlp = nlp or load_nlp()
     if not document.sentence_per_line:
         return nlp(document.text)
     doc = nlp.make_doc(document.text)

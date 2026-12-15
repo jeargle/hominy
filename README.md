@@ -153,6 +153,19 @@ nothing is fetched from a CDN.
   Spacing stretches the layout for dense graphs. Its data comes from
   `GET /api/elements/<uuid>/graph?project=<uuid>`.
 
+- **Proposals** (`/projects/<uuid>/proposals`): changes to the graph
+  found by mining a document or by looking for duplicates, to accept or
+  reject before anything changes. On a person, organization, place or event
+  (or a project), *Mine a document* takes a file, pasted text or a URL to
+  fetch, a mode (*build out* or *evidence only*) and how far around the
+  element to look, and opens the new proposal. *Find duplicates* (on an
+  element, a project or the proposals list) proposes merges. The review page
+  groups items by the element they're about, each with its confidence and
+  the sentences behind it (the matched words marked); accept or reject them
+  one by one, accept everything pending above a confidence, reject the
+  rest, then *Commit* the accepted ones. See
+  [Graph update proposals](#graph-update-proposals).
+
 The pages call the same CRUD functions as the JSON API and scripts.
 
 ## Python API
@@ -479,6 +492,73 @@ result = mine_element(session, jd["uuid"], doc)
 doc, fetched = fetch_document("https://example.org/about")
 ```
 
+### Graph update proposals
+
+A proposal is a list of changes to one project's graph that a person
+reviews before they're made. Nothing changes until it's committed.
+
+```python
+from hominy.proposal.api import (
+    commit_proposal,
+    propose_fusion,
+    propose_mining,
+    set_item_status,
+)
+
+doc, _data = read_path("dean.pdf")
+proposal = propose_mining(session, doc, [jd["uuid"]], depth=1)
+set_item_status(session, proposal["uuid"], "accepted", min_confidence=0.5)
+set_item_status(session, proposal["uuid"], "rejected", where_status="pending")
+commit_proposal(session, proposal["uuid"])
+```
+
+Each item is one operation: `add_element`, `add_relationship`,
+`add_source` (evidence for an element or relationship already there),
+`update_field` or `merge`, with a confidence and the findings behind it.
+
+- **Mining** (`propose_mining`) mines a document for the subjects and, with
+  `depth`, the people, organizations, places and events that many links
+  from them (at most 25), parsing it once. In **build-out** mode (the
+  default) it proposes the document's mentions as evidence for the subject;
+  evidence for the subject's identifiers (on its `uses` relationship) and
+  relationships already in the graph, and their start date from a full date
+  in the sentence; new relationships to elements of the project the other
+  end's name matches (name, full name or alias; exactly, nearly, or a
+  person by last name, so "Nixon" is Richard Nixon); new people,
+  organizations, places and events otherwise (longest names first, so
+  "Nixon" and "Richard Nixon" are one); and an email, phone or handle named
+  in a sentence about the subject as a new identifier it `uses` (at 60% of
+  the finding's confidence). Co-occurrence alone never adds an element.
+  In **evidence** mode it only proposes evidence for relationships between
+  the subjects (the subgraph) that already exist.
+- **Fusion** (`propose_fusion`) proposes merging elements of the same type
+  that may be one: identifiers with the same value on *different* nodes
+  (email 0.9, phone 0.8, URL 0.7, username 0.6...; a node they both hold is
+  not evidence, since sharing one is deliberate) and alike names (half the
+  fuzzy score), combined as `1 - prod(1 - c)`. Pairs already linked by a
+  relationship, people of different sexes and accounts on different
+  platforms are left out; the element with more links is kept.
+- **Reviewing**: `set_item_status` accepts, rejects or resets items, by
+  position or in bulk (`min_confidence`, `max_confidence`, `where_status`).
+  Accepting an item accepts the new elements it needs; rejecting a new
+  element rejects what needs it.
+- **Committing** (`commit_proposal`) applies the accepted items in one
+  transaction: new elements (in the proposal's project), field updates,
+  relationships, sources, then merges. Each finding becomes a `Source` (its
+  sentence as the quote, `mining:<extractor>` as the method, the document's
+  URL, data file and retrieval time; at most the 5 surest per item). If any
+  item fails, nothing is applied and that item gets an `error`. The proposal
+  closes once nothing is pending or accepted.
+
+`merge_elements(session, keep, drop)` (`hominy.main.merge`) merges two
+elements of the same type on its own: `drop`'s relationships (with links
+between the two dropped and duplicates folded, their notes and sources
+kept), notes, sources, data files, projects and references (an account's
+owner, say) move to `keep`, empty fields are filled from it, and it is
+deleted. A person's or organization's other names become aliases, and
+identifiers of the same value that only `keep` now holds are merged too. A
+merge commit leaves a note on `keep` saying what was merged and why.
+
 ## HTTP API overview
 
 Each element type has the same CRUD endpoints:
@@ -537,6 +617,17 @@ Also:
   curl -u admin --data-binary @report_jdoe_simple.json \
       "http://127.0.0.1:8000/api/import/maigret?project=<uuid>"
   ```
+- `POST /api/elements/<uuid>/merge` with `{"drop_uuid": ...}` merges
+  another element into this one
+- `POST /api/proposals/mine?subject=<uuid>&mode=build-out&depth=1` mines a
+  file (sent and described as for `POST /api/mine`) into a proposal;
+  `POST /api/proposals/fusion?project=<uuid>` (or `subject=`) proposes
+  merges; `GET /api/proposals?project=&status=` lists proposals and
+  `GET`/`DELETE /api/proposals/<uuid>` reads or deletes one;
+  `POST /api/proposals/<uuid>/items` sets the status of items in bulk
+  (`{"status": "accepted", "min_confidence": 0.5}`),
+  `PATCH /api/proposals/<uuid>/items/<position>` of one, and
+  `POST /api/proposals/<uuid>/commit` applies the accepted ones
 
 ## Layout
 
@@ -547,7 +638,7 @@ Each entity type has its own package with `models.py` (SQLAlchemy),
 ```
 hominy/
   main/          app, database, Element, Note and Source models, shared API
-                 code, search
+                 code, search, merge.py (merging elements)
   person/        Person
   place/         Place
   event/         Event, timelines
@@ -561,9 +652,13 @@ hominy/
   mining/        text mining (no models): extract.py, relations.json,
                  adapters/ (IRC, web, PDF, EPUB), store.py (DataFiles),
                  hominy-mine (cli.py), POST /api/mine (app.py)
+  proposal/      graph update proposals: Proposal and ProposalItem models,
+                 build.py (from mining), fusion.py (duplicates), api.py
+                 (review and commit), app.py (/api/proposals)
   user/          users, logins, login pages (web.py), hominy-admin (cli.py)
-  ui/            web interface: app.py (page routes), types.py, forms.py,
-                 templates/, static/ (CSS, graph.js, vendored HTMX and d3)
+  ui/            web interface: app.py (page routes), proposals.py,
+                 types.py, forms.py, templates/,
+                 static/ (CSS, graph.js, vendored HTMX and d3)
 examples/        example data sets (fictional networks), see examples/README.md
 migrations/      Alembic migrations
 test/            pytest suite

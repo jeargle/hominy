@@ -312,3 +312,40 @@ ol.timeline { list-style: none; margin: 0; padding: 0; }
 ol.timeline li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; padding: 0.25rem 0; border-bottom: 1px solid var(--border); }
 ol.timeline li:last-child { border-bottom: none; }
 ol.timeline .when { min-width: 11rem; font-variant-numeric: tabular-nums; }
+
+/* Proposals: review and commit graph changes */
+.small-text { font-size: 0.85rem; }
+.proposal-meta { margin: 0.6rem 0 1rem; }
+.review-bar {
+  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: center;
+  background: var(--bg); padding: 0.6rem 0; border-bottom: 1px solid var(--border); margin-bottom: 1rem;
+}
+.review-bar .bulk input[type=number] { width: 4.5rem; }
+.review-bar .commit { margin-left: auto; }
+.review-counts { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+.badge { font-size: 0.8rem; padding: 0.1rem 0.5rem; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.badge.status-accepted { border-color: var(--c-platform); color: var(--c-platform); }
+.badge.status-rejected { color: var(--muted); }
+.badge.status-applied { background: var(--c-platform); border-color: var(--c-platform); color: var(--surface); }
+.proposal-item { border-top: 1px solid var(--border); padding: 0.6rem 0 0.6rem 0.7rem; border-left: 3px solid transparent; }
+.proposal-group h2 + .proposal-item { border-top: none; }
+.proposal-item.status-accepted { border-left-color: var(--c-platform); }
+.proposal-item.status-applied { border-left-color: var(--c-platform); opacity: 0.75; }
+.proposal-item.status-rejected { opacity: 0.5; }
+.item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.7rem; }
+.item-summary { flex: 1; min-width: 14rem; }
+.op { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); min-width: 8.5rem; }
+.confidence { font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.confidence meter { width: 4rem; vertical-align: middle; }
+.item-actions { display: flex; gap: 0.3rem; align-items: center; }
+button.chosen { background: var(--text); color: var(--surface); border-color: var(--text); }
+button[disabled] { opacity: 0.5; cursor: not-allowed; }
+blockquote.evidence { margin: 0.4rem 0 0.2rem; padding-left: 0.6rem; border-left: 3px solid var(--border); font-style: italic; overflow-wrap: anywhere; }
+blockquote.evidence mark { background: color-mix(in srgb, var(--c-account) 35%, transparent); color: inherit; font-style: normal; }
+blockquote.evidence footer { font-style: normal; font-size: 0.8rem; }
+ul.reasons { margin: 0.3rem 0; padding-left: 1.2rem; font-size: 0.9rem; }
+.htmx-indicator { display: none; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline; }
+fieldset.link { min-width: 0; }
+fieldset.link label.check { display: block; }
+fieldset.link select { max-width: 100%; }

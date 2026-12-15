@@ -1,0 +1,96 @@
+{% macro end(e) %}{% if e.uuid %}<span class="dot type-{{ e.type }}"></span><a href="{{ element_url(e) }}">{{ e.name }}</a>{% else %}<span class="dot type-{{ e.type }}"></span><em>{{ e.name }}</em> <span class="muted">(new, #{{ e["item"] }})</span>{% endif %}{% endmacro %}
+{% set c = proposal.counts %}
+{% set url = prefix ~ "/proposals/" ~ proposal.uuid %}
+{% set is_open = proposal.status == "open" %}
+<div id="review">
+  {% if message %}<p class="message" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div class="review-bar">
+    <span class="review-counts">
+      <span class="badge status-pending">{{ c.pending }} pending</span>
+      <span class="badge status-accepted">{{ c.accepted }} accepted</span>
+      <span class="badge status-rejected">{{ c.rejected }} rejected</span>
+      <span class="badge status-applied">{{ c.applied }} applied</span>
+    </span>
+    {% if is_open %}
+    <form method="post" action="{{ url }}/items" class="inline bulk" hx-post="{{ url }}/items" hx-target="#review" hx-swap="outerHTML">
+      <input type="hidden" name="status" value="accepted">
+      <input type="hidden" name="where_status" value="pending">
+      <label>Accept pending with confidence ≥ <input type="number" name="min_confidence" value="0.5" min="0" max="1" step="0.05"></label>
+      <button class="small">Accept</button>
+    </form>
+    <form method="post" action="{{ url }}/items" class="inline" hx-post="{{ url }}/items" hx-target="#review" hx-swap="outerHTML">
+      <input type="hidden" name="status" value="rejected">
+      <input type="hidden" name="where_status" value="pending">
+      <button class="small">Reject the rest</button>
+    </form>
+    <form method="post" action="{{ url }}/items" class="inline" hx-post="{{ url }}/items" hx-target="#review" hx-swap="outerHTML">
+      <input type="hidden" name="status" value="pending">
+      <button class="small">Reset</button>
+    </form>
+    <form method="post" action="{{ url }}/commit" class="inline commit" hx-post="{{ url }}/commit" hx-target="#review" hx-swap="outerHTML"
+          hx-confirm="Apply the {{ c.accepted }} accepted item{{ 's' if c.accepted != 1 }} to the graph?">
+      <button class="primary"{% if not c.accepted %} disabled{% endif %}>Commit {{ c.accepted }} accepted</button>
+    </form>
+    {% else %}
+    <span class="muted">This proposal is closed: everything in it was applied or rejected.</span>
+    {% endif %}
+  </div>
+
+  {% if not groups %}<p class="muted">Nothing to propose{% if proposal.mode == "fusion" %}: no elements look like duplicates{% else %}: the document says nothing new about {{ "these elements" if subjects|length > 1 else "this element" }}{% endif %}.</p>{% endif %}
+  {% for g in groups %}
+  <section class="box proposal-group">
+    <h2>{% if g.ref.uuid %}<span class="dot type-{{ g.ref.type }}"></span><a href="{{ element_url(g.ref) }}">{{ g.ref.name }}</a>{% else %}{{ g.ref.name or "Other" }}{% endif %} <span class="muted">{{ g["items"]|length }}</span></h2>
+    {% for item in g["items"] %}
+    {% set p = item.payload %}
+    <article class="proposal-item status-{{ item.status }}" id="item-{{ item.position }}">
+      <div class="item-head">
+        <span class="op op-{{ item.operation }}">{{ item.label }}</span>
+        <span class="item-summary">
+          {% if item.operation == "add_element" %}
+            <span class="dot type-{{ p.type }}"></span><strong>{{ p["values"].name or p["values"].value }}</strong> <span class="muted">{{ p["values"].kind ~ " " if p["values"].kind }}{{ p.type }}</span>
+          {% elif item.operation == "add_relationship" %}
+            {{ end(p["from"]) }} <span class="kind">{{ p.kind }}</span> {{ end(p["to"]) }}{% if p.date %} <span class="muted">({{ p.date }})</span>{% endif %}
+          {% elif item.operation == "add_source" %}
+            for {{ end(p.target) }}
+          {% elif item.operation == "update_field" %}
+            {{ end(p.target) }}: set <span class="kind">{{ p.field }}</span> to <strong>{{ p.value }}</strong>
+          {% elif item.operation == "merge" %}
+            {{ end(p.drop) }} into {{ end(p.keep) }}
+          {% else %}{{ item.summary }}{% endif %}
+        </span>
+        {% if item.confidence is not none %}
+        <span class="confidence" title="confidence {{ '%.2f'|format(item.confidence) }}"><meter min="0" max="1" value="{{ item.confidence }}"></meter> {{ "%.2f"|format(item.confidence) }}</span>
+        {% endif %}
+        <span class="item-actions">
+          {% if item.status == "applied" %}
+            <span class="badge status-applied">applied</span>
+            {% if item.result and item.result.uuid and item.operation in ("add_element", "add_relationship") %}<a href="{{ prefix }}/elements/{{ item.result.uuid }}">open</a>{% endif %}
+          {% elif is_open %}
+            {% for status, text in [("accepted", "Accept"), ("rejected", "Reject")] %}
+            <form method="post" action="{{ url }}/items/{{ item.position }}" class="inline" hx-post="{{ url }}/items/{{ item.position }}" hx-target="#review" hx-swap="outerHTML">
+              <input type="hidden" name="status" value="{{ 'pending' if item.status == status else status }}">
+              <button class="small{{ ' chosen' if item.status == status }}" aria-pressed="{{ 'true' if item.status == status else 'false' }}">{{ text }}{{ "ed" if item.status == status }}</button>
+            </form>
+            {% endfor %}
+          {% else %}
+            <span class="badge status-{{ item.status }}">{{ item.status }}</span>
+          {% endif %}
+        </span>
+      </div>
+      {% if item.needs %}<p class="muted small-text">Needs the new element{{ "s" if item.needs|length > 1 }} #{{ item.needs|join(", #") }}: accepting this accepts {{ "them" if item.needs|length > 1 else "it" }} too.</p>{% endif %}
+      {% if item.operation == "add_element" %}<p class="muted small-text">#{{ item.position }}. Rejecting it rejects the relationships that need it.</p>{% endif %}
+      {% if p.reasons %}<ul class="reasons">{% for r in p.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+      {% if item.error %}<p class="error" role="alert">{{ item.error }}</p>{% endif %}
+      {% for ev in item.evidence %}
+      {% set f = ev.finding %}
+      <blockquote class="evidence">{{ ev.parts[0] }}<mark>{{ ev.parts[1] }}</mark>{{ ev.parts[2] }}
+        <footer class="muted">{{ f.location.page and "page " ~ f.location.page ~ ", " or "" }}line {{ f.location.line }}{% if f.location.speaker %}, {{ f.location.speaker }}{% endif %} · <span class="kind">{{ f.extractor }}</span>{% if f.about.rule %} · {{ f.about.rule }}{% endif %} · {{ "%.2f"|format(f.score) }}</footer>
+      </blockquote>
+      {% endfor %}
+      {% if item.more %}<p class="muted small-text">and {{ item.more }} more finding{{ "s" if item.more > 1 }}</p>{% endif %}
+    </article>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
