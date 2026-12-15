@@ -1,7 +1,11 @@
 """The server-rendered web UI, through FastAPI's TestClient."""
 
+import json
 import re
+import shutil
+import subprocess
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -247,10 +251,60 @@ def test_static_files(client):
     for path in [
         "/static/hominy.css",
         "/static/graph.js",
+        "/static/graph-labels.js",
         "/static/vendor/htmx-2.0.11.min.js",
         "/static/vendor/d3-7.9.2.min.js",
     ]:
         assert client.get(path).status_code == 200, path
+
+
+GRAPH_LABELS_JS = Path(__file__).parent.parent / "hominy/ui/static/graph-labels.js"
+
+
+def stack_edge_labels(edges):
+    """Run graph-labels.js's stackEdgeLabels in Node; returns each edge's
+    label offset, by kind."""
+    script = (
+        f"const {{ stackEdgeLabels }} = require({json.dumps(str(GRAPH_LABELS_JS))});"
+        f"const edges = stackEdgeLabels({json.dumps(edges)});"
+        "const offsets = edges.map((e) => [e.kind, e.labelOffset]);"
+        "console.log(JSON.stringify(Object.fromEntries(offsets)));"
+    )
+    result = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, check=True
+    )
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+def test_graph_stacks_labels_of_parallel_edges():
+    """Labels of edges between the same two nodes are stacked around the
+    line's midpoint instead of drawn on top of each other (#62)."""
+    edges = [
+        {"source": "a", "target": "b", "kind": "works_for", "uuid": "1"},
+        # The reverse direction is the same pair of nodes.
+        {"source": "b", "target": "a", "kind": "manages", "uuid": "2"},
+        {"source": "a", "target": "b", "kind": "founded", "uuid": "3"},
+        {"source": "a", "target": "c", "kind": "knows", "uuid": "4"},
+        # Ends already resolved to nodes by d3.forceLink.
+        {"source": {"uuid": "c"}, "target": {"uuid": "d"}, "kind": "married_to"},
+        {"source": {"uuid": "d"}, "target": {"uuid": "c"}, "kind": "friend_of"},
+    ]
+    offsets = stack_edge_labels(edges)
+    # a-b: three labels in kind order, 12px apart, centered on the line.
+    assert [offsets["founded"], offsets["manages"], offsets["works_for"]] == [
+        -12,
+        0,
+        12,
+    ]
+    # A lone edge keeps its label where it always was.
+    assert offsets["knows"] == 0
+    assert [offsets["friend_of"], offsets["married_to"]] == [-6, 6]
+
+
+def test_graph_page_loads_label_script(client, sample):
+    page = client.get(f"/graph/{sample['jd']['uuid']}").text
+    assert page.index("/static/graph-labels.js") < page.index("/static/graph.js")
 
 
 @pytest.mark.parametrize("t", TYPES, ids=lambda t: t.plural)
