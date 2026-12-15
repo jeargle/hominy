@@ -18,5 +18,38 @@
   {% if proposal.input.kinds %}<dt>Kinds</dt><dd>{% for k in proposal.input.kinds %}<span class="kind">{{ k }}</span> {% endfor %}</dd>{% endif %}
   <dt>Made</dt><dd>{{ proposal.created_at|datetime }}{% if proposal.created_by %} by {{ proposal.created_by }}{% endif %}{% if proposal.committed_at %} · last committed {{ proposal.committed_at|datetime }}{% endif %}</dd>
 </dl>
+{% set crawl = proposal.input.crawl %}
+{% if crawl %}
+<details class="crawl-record">
+  <summary>Crawl: {{ crawl.pages|length }} page{{ "s" if crawl.pages|length != 1 }} read, {{ crawl.skipped|length }} URL{{ "s" if crawl.skipped|length != 1 }} skipped, {{ crawl.requests }} request{{ "s" if crawl.requests != 1 }}{% if crawl.saved %}, {{ crawl.saved }} kept as data files{% endif %}</summary>
+  <p class="muted small-text">Started from {{ crawl.seeds|length }} URL{{ "s" if crawl.seeds|length != 1 }}, following links {{ crawl.link_depth }} deep, on {{ crawl.domains|join(", ") or "any site" }}, at most {{ crawl.max_pages }} pages.</p>
+  {% if crawl.pages %}
+  <table class="library">
+    <thead><tr><th>Page</th><th>Title</th><th>Depth</th><th>Claims</th><th></th></tr></thead>
+    <tbody>
+    {% for pg in crawl.pages %}
+    <tr>
+      <td><a href="{{ pg.url }}" rel="noreferrer noopener" target="_blank" class="break">{{ pg.url }}</a></td>
+      <td>{{ pg.title or "" }}</td>
+      <td>{{ pg.depth }}</td>
+      <td>{{ pg.claims or 0 }}</td>
+      <td class="muted">{% if pg.cached %}cached{% endif %}{% if pg.datafile_uuid %}{{ " · " if pg.cached }}kept{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if crawl.skipped %}
+  <table class="library">
+    <thead><tr><th>Skipped</th><th>Depth</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for sk in crawl.skipped %}
+    <tr><td class="break">{{ sk.url }}</td><td>{{ sk.depth }}</td><td>{{ sk.reason }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</details>
+{% endif %}
 {% include "_proposal_review.html" %}
 {% endblock %}

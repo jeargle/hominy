@@ -349,3 +349,5 @@ ul.reasons { margin: 0.3rem 0; padding-left: 1.2rem; font-size: 0.9rem; }
 fieldset.link { min-width: 0; }
 fieldset.link label.check { display: block; }
 fieldset.link select { max-width: 100%; }
+.crawl-record { margin: 0 0 1rem; }
+.crawl-record table { margin-bottom: 0.8rem; }

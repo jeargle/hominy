@@ -457,7 +457,7 @@ class Crawler:
                 try:
                     fetched, cached = self.follow(url)
                 except ValueError as e:
-                    yield Skipped(url, depth, str(e))
+                    yield Skipped(url, depth, str(e).removeprefix(f"{url}: "))
                     continue
                 final = normalize_url(fetched.url) or url
                 if final != url:

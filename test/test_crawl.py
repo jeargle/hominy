@@ -465,6 +465,7 @@ def test_crawl_api_and_cli(nlp, client, session, project, tmp_path, monkeypatch)
     assert r.status_code == 303, r.text
     review = client.get(r.headers["location"])
     assert "Maureen Kane" in review.text and "dean.example/about" in review.text
+    assert "Crawl: 1 page read" in review.text
     r = client.post(
         page_url,
         data={"subject": str(dean["uuid"]), "seeds": "", "mode": "build-out"},
