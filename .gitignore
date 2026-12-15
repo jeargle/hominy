@@ -14,3 +14,6 @@ dist/
 # Local databases
 *.db
 *.sqlite
+
+# Files kept by hominy-mine --save (HOMINY_FILES_DIR)
+/files/

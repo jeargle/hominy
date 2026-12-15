@@ -38,6 +38,9 @@ BASE_WEIGHTS = {
     "name-exact": 0.9,
     "name-fuzzy": 0.7,
     "name-partial": 0.4,
+    # In chat logs: "I", "me", "my" said by the subject's nick, and its nick.
+    "speaker": 0.8,
+    "nick": 0.7,
     # Entities and dates.
     "ner": 0.6,
     "dateparser": 0.8,
