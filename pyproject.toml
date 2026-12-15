@@ -14,10 +14,24 @@ dependencies = [
     "uvicorn>=0.32",
 ]
 
+[project.optional-dependencies]
+# Text mining (hominy.mining): ``uv sync --extra mining``.
+mining = [
+    "dateparser>=1.2",
+    "en-core-web-sm",
+    "phonenumbers>=8.13",
+    "rapidfuzz>=3.10",
+    "spacy>=3.8",
+]
+
+[tool.uv.sources]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
+
 [project.scripts]
 hominy-seed = "hominy.main.seed:main"
 hominy-example = "hominy.importer.examples:main"
 hominy-admin = "hominy.user.cli:main"
+hominy-mine = "hominy.mining.cli:main"
 
 [dependency-groups]
 dev = [

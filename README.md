@@ -373,6 +373,53 @@ Source. `project_uuid` is required; optional arguments: `person_uuid` (owner
 for accounts that have none, in the same project), `retrieved_at` and
 `confidence`.
 
+### Text mining
+
+`hominy.mining` reads plain text for what it says about one subject (a
+person, organization, place or event) with classic NLP, no language models.
+It needs the optional `mining` dependencies: `uv sync --extra mining` (spaCy,
+its `en_core_web_sm` model, rapidfuzz, phonenumbers and dateparser).
+
+- Mentions of the subject: its name, full name and aliases (`name`
+  identifiers) matched exactly with a spaCy PhraseMatcher, nearly with
+  rapidfuzz ("John W. Dean"), and by last name alone ("Dean", weak).
+- Identifiers: emails, URLs, IP addresses and @handles (regexes), phone
+  numbers (phonenumbers), each flagged if the subject already has it.
+- People, organizations, places and events (spaCy NER), and dates
+  (dateparser), as hominy partial dates: "June 1972" is `1972-06`.
+- Relationships of the subject: dependency patterns per relationship kind in
+  `hominy/mining/relations.json` ("X worked for Y" is `works_for`, "X is the
+  son of Y" is Y `parent_of` X), checked against the types each kind links,
+  and a weak `related_to` for other entities named in the same sentence.
+
+Each finding has a score: its extractor's weight (exact identifier 0.9,
+dependency pattern 0.6, co-occurrence 0.3...) times match quality. Findings
+of the same claim combine as `1 - prod(1 - c)`. `to_source(finding,
+document)` gives the `Source` fields (quote, `mining:<extractor>` method,
+location) for when findings are saved; nothing is written to the database
+yet.
+
+```python
+from hominy.mining.document import Document
+from hominy.mining.extract import mine_element
+
+with SessionLocal() as session:
+    doc = Document(text, url="https://example.org/a", retrieved_at=when)
+    result = mine_element(session, jd["uuid"], doc, kinds=["works_for"])
+```
+
+From the command line, or `POST /api/mine` with the text as the body:
+
+```sh
+uv run hominy-mine --subject <uuid> article.txt
+uv run hominy-mine --name "John Dean" --kind works_for --kind married_to - < a.txt
+curl -u admin --data-binary @article.txt -H "Content-Type: text/plain" \
+    "http://127.0.0.1:8000/api/mine?subject=<uuid>&kind=works_for"
+```
+
+Extra rule files (`--rules`, same form as `relations.json`) add patterns,
+including for custom kinds.
+
 ## HTTP API overview
 
 Each element type has the same CRUD endpoints:
@@ -452,6 +499,8 @@ hominy/
   project/       Project
   datafile/      DataFile
   importer/      Sherlock and Maigret import (api.py, app.py; no models)
+  mining/        text mining (no models): extract.py, relations.json,
+                 hominy-mine (cli.py), POST /api/mine (app.py)
   user/          users, logins, login pages (web.py), hominy-admin (cli.py)
   ui/            web interface: app.py (page routes), types.py, forms.py,
                  templates/, static/ (CSS, graph.js, vendored HTMX and d3)

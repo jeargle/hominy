@@ -22,6 +22,7 @@ from hominy.identifier.app import router as identifier_router
 from hominy.importer.app import router as importer_router
 from hominy.main import api, schemas
 from hominy.main.web import SessionDep, add_error_handlers
+from hominy.mining.app import router as mining_router
 from hominy.organization.app import router as organization_router
 from hominy.person.app import router as person_router
 from hominy.place.app import router as place_router
@@ -204,6 +205,7 @@ for router in [
     relationship_router,
     project_router,
     importer_router,
+    mining_router,
     elements_router,
     notes_router,
     sources_router,
