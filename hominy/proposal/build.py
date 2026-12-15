@@ -197,8 +197,11 @@ class ProposalBuilder:
         """Propose what one ``mine_element`` result says about its subject."""
         from hominy.main.api import get_element
 
-        document = len(self.documents)
-        self.documents.append(result["document"])
+        if result["document"] in self.documents:  # mined for another subject
+            document = self.documents.index(result["document"])
+        else:
+            document = len(self.documents)
+            self.documents.append(result["document"])
         offset = len(self.findings)
         findings = result["findings"]
         self.findings += [f | {"document": document} for f in findings]

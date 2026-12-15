@@ -1,6 +1,6 @@
 """Web UI for graph update proposals: mining a document into a proposal,
-finding duplicates, and the review page where items are accepted or
-rejected and then committed.
+crawling the web into one, finding duplicates, and the review page where
+items are accepted or rejected and then committed.
 
 Served inside the current project like the other pages
 (``/projects/<uuid>/proposals``). Every read and write goes through
@@ -159,6 +159,109 @@ async def create_mining(request: Request, session: SessionDep):
             mode=values["mode"] or "build-out",
             depth=int(values["depth"] or 0),
             kinds=values["kinds"] or None,
+            project_uuid=current_project_uuid(request),
+            created_by=_user(request),
+        )
+    except ImportError as e:
+        return fail(f"{e.name} isn't installed: run `uv sync --extra mining`.")
+    except MiningUnavailable as e:
+        return fail(str(e))
+    except (*FORM_ERRORS, ValueError) as e:
+        return fail(str(e))
+    return redirect(request, f"/proposals/{proposal['uuid']}")
+
+
+#
+# Crawling the web into a proposal
+#
+
+
+def _graph_seeds(session: Session, request: Request, subject: dict) -> list[str]:
+    """The URLs a crawl for ``subject`` starts from in the graph."""
+    from hominy.main.models import Element
+    from hominy.mining import crawl
+    from hominy.project.models import Project
+
+    project = api.get_element(session, Project, current_project_uuid(request))
+    element = api.get_element(session, Element, subject["uuid"])
+    return crawl.seed_urls(session, [element], project)
+
+
+def _crawl_context(session, request, subject: dict, values=None, error=None):
+    from hominy.mining import crawl
+
+    return {
+        "subject": subject,
+        "modes": MODES,
+        "graph_seeds": _graph_seeds(session, request, subject),
+        "max_pages_limit": crawl.PAGE_LIMIT,
+        "values": values
+        or {
+            "mode": "build-out",
+            "depth": "0",
+            "link_depth": str(crawl.MAX_DEPTH),
+            "max_pages": str(crawl.MAX_PAGES),
+            "from_graph": True,
+        },
+        "error": error,
+    }
+
+
+@router.get("/proposals/crawl")
+def new_crawl(request: Request, session: SessionDep, subject: UUID):
+    try:
+        element = api.request_element(session, subject)
+    except NotFoundError:
+        return not_found(request, "That element")
+    context = _crawl_context(session, request, element)
+    if is_htmx(request):
+        return render(request, "_crawl_form.html", **context)
+    return render(request, "crawl.html", **context)
+
+
+def _lines(text: str | None) -> list[str]:
+    return [line.strip() for line in (text or "").splitlines() if line.strip()]
+
+
+@router.post("/proposals/crawl")
+async def create_crawl(request: Request, session: SessionDep):
+    from hominy.mining import crawl
+    from hominy.mining.nlp import MiningUnavailable
+
+    form = await request.form()
+    keys = ("subject", "mode", "depth", "seeds", "sites", "link_depth", "max_pages")
+    values = {k: form.get(k) for k in (*keys, "domains")}
+    values["from_graph"] = bool(form.get("from_graph"))
+    values["save"] = bool(form.get("save"))
+    try:
+        subject = api.request_element(session, values["subject"])
+    except (NotFoundError, ValueError):
+        return not_found(request, "That element")
+
+    def fail(message: str):
+        context = _crawl_context(session, request, subject, values, message)
+        template = "_crawl_form.html" if is_htmx(request) else "crawl.html"
+        return render(request, template, status_code=422, **context)
+
+    try:
+        link_depth = int(values["link_depth"] or crawl.MAX_DEPTH)
+        max_pages = int(values["max_pages"] or crawl.MAX_PAGES)
+        if not 0 <= link_depth <= crawl.DEPTH_LIMIT:
+            return fail(f"Follow links at most {crawl.DEPTH_LIMIT} deep.")
+        if not 1 <= max_pages <= crawl.PAGE_LIMIT:
+            return fail(f"Crawl between 1 and {crawl.PAGE_LIMIT} pages.")
+        proposal = proposal_api.propose_crawl(
+            session,
+            [subject["uuid"]],
+            seeds=_lines(values["seeds"]),
+            sites=crawl.read_sites(values["sites"] or ""),
+            from_graph=values["from_graph"],
+            link_depth=link_depth,
+            max_pages=max_pages,
+            domains=(values["domains"] or "").replace(",", " ").split() or None,
+            save=values["save"],
+            mode=values["mode"] or "build-out",
+            depth=int(values["depth"] or 0),
             project_uuid=current_project_uuid(request),
             created_by=_user(request),
         )

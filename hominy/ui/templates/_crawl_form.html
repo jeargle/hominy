@@ -1,0 +1,59 @@
+<form class="edit" method="post" action="{{ prefix }}/proposals/crawl"
+      hx-post="{{ prefix }}/proposals/crawl" hx-target="#dialog"
+      hx-disabled-elt="find button.primary">
+  <div class="dialog-head">
+    <h2>Crawl the web</h2>
+    <button type="button" class="link-button" data-close-dialog aria-label="Close">✕</button>
+  </div>
+  <p class="muted">Fetch web pages and read them for what they say about <span class="dot type-{{ subject.type }}"></span><strong>{{ label_of(subject) }}</strong>{% if subject.type in ("webpage", "account") %} and who it belongs to{% endif %}{% if subject.type == "project" %} and the rest of this project (at most 25 elements){% endif %}. The crawl obeys robots.txt, stays on the sites it starts from, and waits between requests. Nothing changes until you review the proposal and commit it.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <input type="hidden" name="subject" value="{{ subject.uuid }}">
+  <fieldset class="link">
+    <legend>Where to start</legend>
+    <label class="check"><input type="checkbox" name="from_graph" value="1"{% if values.from_graph %} checked{% endif %}>
+      The pages of its webpages and accounts{% if graph_seeds %}:{% else %} <span class="muted">(none in the graph yet)</span>{% endif %}</label>
+    {% if graph_seeds %}
+    <ul class="small-text">{% for url in graph_seeds[:10] %}<li>{{ url }}</li>{% endfor %}{% if graph_seeds|length > 10 %}<li class="muted">and {{ graph_seeds|length - 10 }} more</li>{% endif %}</ul>
+    {% endif %}
+    <label for="c-seeds">Other URLs <span class="muted">(one per line)</span></label>
+    <textarea id="c-seeds" name="seeds" rows="3" placeholder="https://...">{{ values.seeds or '' }}</textarea>
+    <details{% if values.sites %} open{% endif %}>
+      <summary>Site list</summary>
+      <textarea name="sites" rows="4" placeholder="https://github.com/{}">{{ values.sites or '' }}</textarea>
+      <span class="muted small-text">One URL per line; <code>{}</code> stands for each of its usernames. Lines starting with # are comments.</span>
+    </details>
+  </fieldset>
+  <fieldset class="link">
+    <legend>How far</legend>
+    <label>Follow links
+      <select name="link_depth">
+        {% for d, text in [("0", "no, only the pages above"), ("1", "one link deep"), ("2", "two links deep"), ("3", "three links deep")] %}
+        <option value="{{ d }}"{% if values.link_depth == d %} selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>At most <input type="number" name="max_pages" min="1" max="{{ max_pages_limit }}" value="{{ values.max_pages or '' }}" style="width: 6em"> pages</label>
+    <label>Only on <input name="domains" value="{{ values.domains or '' }}" placeholder="the sites it starts from"></label>
+  </fieldset>
+  <fieldset class="link">
+    <legend>What to look for</legend>
+    {% for value, label, help in modes %}
+    <label class="check"><input type="radio" name="mode" value="{{ value }}"{% if values.mode == value %} checked{% endif %}> <strong>{{ label }}</strong> <span class="muted">{{ help }}</span></label>
+    {% endfor %}
+    {% if subject.type != "project" %}
+    <label>Around
+      <select name="depth">
+        {% for d, text in [("0", "just this " ~ subject.type), ("1", "this and what it's linked to"), ("2", "two links out")] %}
+        <option value="{{ d }}"{% if values.depth == d %} selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+  </fieldset>
+  <label class="check"><input type="checkbox" name="save" value="1"{% if values.save %} checked{% endif %}> Keep the pages that say something as data files</label>
+  <div class="actions">
+    <button class="primary">Crawl</button>
+    <button type="button" data-close-dialog>Cancel</button>
+    <span class="muted htmx-indicator">Crawling… this can take a while.</span>
+  </div>
+</form>

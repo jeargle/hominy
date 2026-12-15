@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
 from hominy.main.web import SessionDep
+from hominy.mining import crawl
 from hominy.mining.app import Body_, DocumentParams, read_document
 from hominy.mining.nlp import MiningUnavailable
 from hominy.proposal import api
@@ -121,6 +122,83 @@ def propose_fusion(
         threshold=threshold,
         created_by=_user(request),
     )
+
+
+class CrawlIn(BaseModel):
+    subjects: list[UUID] = Field(
+        min_length=1,
+        description="Elements to mine for (a project stands for all its "
+        "members); their webpages' and accounts' URLs are seeds",
+    )
+    seeds: list[str] = Field([], description="URLs to start from")
+    sites: list[str] = Field(
+        [],
+        description="A site list: URLs where {} stands for each of the "
+        "subjects' usernames, e.g. https://github.com/{}",
+    )
+    from_graph: bool = Field(
+        True, description="Also start from the subjects' webpages and accounts"
+    )
+    link_depth: int = Field(
+        crawl.MAX_DEPTH,
+        ge=0,
+        le=crawl.DEPTH_LIMIT,
+        description="Links to follow from a seed",
+    )
+    max_pages: int = Field(crawl.MAX_PAGES, ge=1, le=crawl.PAGE_LIMIT)
+    domains: list[str] | None = Field(
+        None, description="Hosts to stay on (default: the seeds')"
+    )
+    delay: float = Field(
+        crawl.DELAY, ge=0.5, le=60, description="Seconds between requests to a host"
+    )
+    refresh: bool = Field(False, description="Fetch pages again even if cached")
+    save: bool = Field(
+        False, description="Keep the pages that say something as data files"
+    )
+    mode: Literal["build-out", "evidence"] = "build-out"
+    depth: int = Field(0, ge=0, le=3, description="Also mine for elements this far")
+    kinds: list[str] | None = None
+    project: UUID | None = None
+    region: str = "US"
+    title: str | None = None
+
+
+@router.post("/crawl", status_code=status.HTTP_201_CREATED)
+def propose_crawl(request: Request, session: SessionDep, body: CrawlIn) -> dict:
+    """Crawl the web from the seeds (obeying robots.txt, inside the seeds'
+    hosts, a request per host every ``delay`` seconds), mine every page for
+    the subjects, and store what they say as one proposal to review."""
+    from datetime import timedelta
+
+    try:
+        return api.propose_crawl(
+            session,
+            body.subjects,
+            seeds=body.seeds,
+            sites=body.sites,
+            from_graph=body.from_graph,
+            link_depth=body.link_depth,
+            max_pages=body.max_pages,
+            domains=body.domains,
+            delay=body.delay,
+            cache=crawl.Cache(max_age=timedelta(0)) if body.refresh else None,
+            save=body.save,
+            mode=body.mode,
+            depth=body.depth,
+            kinds=body.kinds,
+            project_uuid=body.project,
+            region=body.region,
+            title=body.title,
+            created_by=_user(request),
+        )
+    except ImportError as e:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            f"{e.name} isn't installed: `uv sync --extra mining`",
+        ) from None
+    except MiningUnavailable as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from None
 
 
 @router.get("/{uuid}")
