@@ -197,7 +197,8 @@
         nodeCache.set(n.uuid, fresh);
         return fresh;
       }),
-      edges: edges.map((e) => ({ ...e })),
+      // Labels of edges between the same two nodes are stacked, not piled up.
+      edges: window.hominyGraphLabels.stackEdgeLabels(edges.map((e) => ({ ...e }))),
     };
   }
 
@@ -309,7 +310,7 @@
     link
       .select("text")
       .attr("x", (d) => (d.source.x + d.target.x) / 2)
-      .attr("y", (d) => (d.source.y + d.target.y) / 2 - 4);
+      .attr("y", (d) => (d.source.y + d.target.y) / 2 - 4 + d.labelOffset);
     node.attr("transform", (d) => `translate(${d.x},${d.y})`);
   }
 

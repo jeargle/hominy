@@ -689,7 +689,7 @@ hominy/
   user/          users, logins, login pages (web.py), hominy-admin (cli.py)
   ui/            web interface: app.py (page routes), proposals.py,
                  types.py, forms.py, templates/,
-                 static/ (CSS, graph.js, vendored HTMX and d3)
+                 static/ (CSS, graph.js, graph-labels.js, vendored HTMX and d3)
 examples/        example data sets (fictional networks), see examples/README.md
 migrations/      Alembic migrations
 test/            pytest suite

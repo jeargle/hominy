@@ -279,7 +279,11 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 #graph .edge line.hit { stroke: transparent; stroke-width: 12px; }
 #graph .edge.is-relationship { cursor: pointer; }
 #graph .edge.is-relationship:hover line:not(.hit) { stroke: var(--text); }
-#graph .edge text { font-size: 10px; fill: var(--muted); text-anchor: middle; pointer-events: none; }
+/* The halo keeps stacked labels (#62) readable where their line runs through them. */
+#graph .edge text {
+  font-size: 10px; fill: var(--muted); text-anchor: middle; pointer-events: none;
+  paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round;
+}
 #graph.hide-edge-labels .edge text { display: none; }
 #graph-controls label { display: inline-flex; align-items: center; gap: 0.3rem; }
 #graph .arrowhead { fill: var(--edge); }
