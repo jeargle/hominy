@@ -362,6 +362,206 @@ def propose_mining(
     )
 
 
+def _crawl_nodes(session: Session, project, subjects, depth: int) -> list[Element]:
+    """What a crawl mines for: the subgraph, and for a webpage or account
+    subject the people and organizations it belongs to."""
+    nodes = {n.id: n for n in subgraph(session, project, subjects, depth)}
+    for subject in subjects:
+        if subject.type in ("webpage", "account"):
+            for node in subgraph(session, project, [subject], max(depth, 1)):
+                nodes.setdefault(node.id, node)
+    return list(nodes.values())
+
+
+def propose_crawl(
+    session: Session,
+    subject_uuids: list[UUID | str],
+    *,
+    seeds: list[str] = (),
+    sites: list[str] = (),
+    from_graph: bool = True,
+    link_depth: int | None = None,
+    max_pages: int | None = None,
+    domains: list[str] | None = None,
+    delay: float | None = None,
+    cache=None,
+    client=None,
+    save: bool = False,
+    mode: str = "build-out",
+    depth: int = 0,
+    kinds: list[str] | None = None,
+    project_uuid: UUID | str | None = None,
+    region: str | None = "US",
+    title: str | None = None,
+    created_by: str | None = None,
+    nlp=None,
+    crawler=None,
+) -> dict:
+    """Crawl the web from ``seeds`` (URLs), the ``sites`` of a site list
+    (``{}`` stands for each username of the subjects) and, with
+    ``from_graph``, the URLs of the subjects' webpages and accounts; mine
+    each page fetched for the subjects (as ``propose_mining`` does, with
+    ``mode``, ``depth`` and ``kinds``), and store what all the pages say as
+    one proposal.
+
+    The crawl (see ``hominy.mining.crawl.Crawler``) follows links
+    ``link_depth`` deep, inside the seeds' hosts (or ``domains``), for at
+    most ``max_pages`` pages, a request per host every ``delay`` seconds,
+    obeying robots.txt. ``cache`` is a ``crawl.Cache`` (default: the one in
+    ``HOMINY_CRAWL_CACHE``). With ``save``, each page that an item cites
+    is kept as a DataFile in the project, linked to the
+    subjects. The proposal's ``input`` records every page crawled and every
+    URL skipped, and why. Raises ``MiningUnavailable`` without spaCy."""
+    from hominy.mining import crawl
+    from hominy.mining.adapters import load_document
+    from hominy.mining.extract import mine_element, parse
+    from hominy.mining.nlp import load_nlp
+    from hominy.mining.store import save_datafile
+    from hominy.mining.subject import load_subject
+    from hominy.proposal.build import MODES, ProposalBuilder
+
+    if mode not in MODES:
+        raise base.InvalidValueError(f"mode must be one of {', '.join(MODES)}")
+    project, subjects = _scope(session, subject_uuids, project_uuid)
+    nodes = _crawl_nodes(session, project, subjects, depth)
+    if not nodes:
+        raise base.InvalidValueError(
+            "nothing to mine for: give a person, organization, place or event "
+            "(or a webpage or account that belongs to one)"
+        )
+    if len(nodes) > MAX_SUBJECTS:
+        raise base.InvalidValueError(
+            f"that's {len(nodes)} elements to mine for; at most {MAX_SUBJECTS}: "
+            "give fewer subjects or a smaller depth"
+        )
+    urls = list(seeds)
+    if from_graph:
+        urls += crawl.seed_urls(session, subjects, project)
+    if sites:
+        usernames = [
+            value
+            for node in subjects
+            if node.type != "project"
+            for kind, value in load_subject(session, node.uuid).identifiers
+            if kind == "username"
+        ]
+        if any("{}" in site for site in sites) and not usernames:
+            raise base.InvalidValueError(
+                "the site list has {} for usernames, but the subjects have none"
+            )
+        urls += crawl.site_urls(sites, usernames)
+    urls = list(dict.fromkeys(u.strip() for u in urls if u.strip()))
+    if not urls:
+        raise base.InvalidValueError(
+            "nowhere to start: give URLs or a site list, or add webpages, "
+            "accounts or URL identifiers to the subjects"
+        )
+    if crawler is None:
+        try:
+            crawler = crawl.Crawler(
+                max_depth=crawl.MAX_DEPTH if link_depth is None else link_depth,
+                max_pages=max_pages or crawl.MAX_PAGES,
+                domains=domains,
+                delay=crawl.DELAY if delay is None else delay,
+                cache=cache if cache is not None else crawl.Cache(),
+                client=client,
+            )
+        except ValueError as e:
+            raise base.InvalidValueError(str(e)) from None
+
+    nlp = nlp or load_nlp()
+    builder = ProposalBuilder(session, project, mode, [n.uuid for n in nodes])
+    pages, skipped, saved = [], [], 0
+    page_of: dict[int, tuple] = {}  # the builder's documents: their pages
+    for got in crawler.crawl(urls):
+        if isinstance(got, crawl.Skipped):
+            skipped.append(got.to_dict())
+            continue
+        fetched = got.fetched
+        try:
+            document = load_document(
+                fetched.content,
+                filename=fetched.filename,
+                content_type=fetched.content_type,
+                url=fetched.url,
+                retrieved_at=fetched.retrieved_at,
+            )
+        except (ValueError, ImportError) as e:
+            skipped.append(got.to_dict() | {"reason": f"can't be read: {e}"})
+            continue
+        page = got.to_dict() | {"title": document.title, "claims": 0}
+        pages.append(page)
+        if not document.text.strip():
+            continue
+        parsed = parse(document, nlp)
+        results = [
+            mine_element(
+                session,
+                node.uuid,
+                document,
+                kinds,
+                region=region,
+                nlp=nlp,
+                parsed=parsed,
+            )
+            for node in nodes
+        ]
+        page["claims"] = sum(len(r["claims"]) for r in results)
+        known = len(builder.documents)
+        for result in results:
+            builder.add_result(result)
+        for doc in builder.documents[known:]:
+            page_of[id(doc)] = (fetched, document, page)  # the builder keeps doc
+    if not pages:
+        reasons = "; ".join(f"{s['url']}: {s['reason']}" for s in skipped[:5])
+        raise base.InvalidValueError(f"no page could be crawled ({reasons})")
+    items, findings, documents = builder.finish()
+    for doc in documents if save else ():
+        # Only the pages that items cite are kept.
+        fetched, document, page = page_of[id(doc)]
+        datafile = save_datafile(
+            session,
+            fetched.content,
+            fetched.filename,
+            project_uuids=[project.uuid],
+            element_uuids=[s.uuid for s in subjects if s is not project],
+            url=fetched.url,
+            description=document.title,
+        )
+        doc["datafile_uuid"] = page["datafile_uuid"] = str(datafile["uuid"])
+        saved += 1
+    if title is None:
+        names = ", ".join(s.name or s.type for s in subjects[:3])
+        more = f" and {len(subjects) - 3} more" if len(subjects) > 3 else ""
+        title = f"Crawl of {crawl.host_of(pages[0]['url'])}: {names}{more}"
+    return create_proposal(
+        session,
+        project.uuid,
+        mode,
+        items,
+        title=title[:200],
+        input={
+            "subjects": [str(s.uuid) for s in subjects],
+            "mined": [str(n.uuid) for n in nodes],
+            "depth": depth,
+            "kinds": kinds,
+            "crawl": {
+                "seeds": urls,
+                "link_depth": crawler.max_depth,
+                "max_pages": crawler.max_pages,
+                "domains": sorted(crawler.domains),
+                "requests": crawler.requests,
+                "pages": pages,
+                "skipped": skipped,
+                "saved": saved,
+            },
+        },
+        documents=documents,
+        findings=findings,
+        created_by=created_by,
+    )
+
+
 def propose_fusion(
     session: Session,
     subject_uuids: list[UUID | str] = (),

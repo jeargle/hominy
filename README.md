@@ -158,7 +158,10 @@ nothing is fetched from a CDN.
   reject before anything changes. On a person, organization, place or event
   (or a project), *Mine a document* takes a file, pasted text or a URL to
   fetch, a mode (*build out* or *evidence only*) and how far around the
-  element to look, and opens the new proposal. *Find duplicates* (on an
+  element to look, and opens the new proposal. *Crawl the web* (also on a
+  webpage or account) starts from the URLs of the element's webpages and
+  accounts, others you give, or a site list, follows links as deep as you
+  say, and mines every page into one proposal. *Find duplicates* (on an
   element, a project or the proposals list) proposes merges. The review page
   groups items by the element they're about, each with its confidence and
   the sentences behind it (the matched words marked); accept or reject them
@@ -531,6 +534,31 @@ Each item is one operation: `add_element`, `add_relationship`,
   the finding's confidence). Co-occurrence alone never adds an element.
   In **evidence** mode it only proposes evidence for relationships between
   the subjects (the subgraph) that already exist.
+- **Crawling** (`propose_crawl`) fetches web pages and mines each one as
+  above, all into one proposal (only the pages items cite are among its
+  documents). Seeds are the URLs given, a site list's entries (`{}` stands
+  for each of the subjects' usernames, as in a platform's profile URL) and,
+  unless `from_graph=False`, the URLs of the subjects' webpages, accounts
+  and URL identifiers; a webpage or account subject is mined for the people
+  and organizations it belongs to. The crawler (`hominy.mining.crawl`,
+  httpx2 and `urllib.robotparser`) always obeys robots.txt (a site whose
+  robots.txt is forbidden or erroring is off limits, as RFC 9309 says), its
+  `Crawl-delay` and `nofollow`; follows links `link_depth` deep (default 1),
+  breadth first, only on the seeds' hosts (or `domains`, subdomains
+  included), for at most `max_pages` pages (default 20); follows a redirect
+  only where it could crawl; waits `delay` seconds (default 1) between
+  requests to a host; and keeps every response in an on-disk cache
+  (`HOMINY_CRAWL_CACHE`, default `crawl-cache`) for a week, so crawling
+  again doesn't fetch it. With `save=True` each page an item cites is kept
+  as a DataFile. The proposal's `input["crawl"]` records every page
+  crawled and every URL skipped, and why.
+
+  ```sh
+  uv run hominy-crawl --subject <uuid>
+  uv run hominy-crawl --subject <uuid> --sites sites.txt --link-depth 0
+  uv run hominy-crawl --subject <uuid> --max-pages 50 --save https://example.org/
+  uv run hominy-crawl --dry-run https://example.org/   # only list the pages
+  ```
 - **Fusion** (`propose_fusion`) proposes merging elements of the same type
   that may be one: identifiers with the same value on *different* nodes
   (email 0.9, phone 0.8, URL 0.7, username 0.6...; a node they both hold is
@@ -621,6 +649,8 @@ Also:
   another element into this one
 - `POST /api/proposals/mine?subject=<uuid>&mode=build-out&depth=1` mines a
   file (sent and described as for `POST /api/mine`) into a proposal;
+  `POST /api/proposals/crawl` with `{"subjects": [...], "seeds": [...],
+  "sites": [...], "link_depth": 1, "max_pages": 20}` crawls into one;
   `POST /api/proposals/fusion?project=<uuid>` (or `subject=`) proposes
   merges; `GET /api/proposals?project=&status=` lists proposals and
   `GET`/`DELETE /api/proposals/<uuid>` reads or deletes one;
@@ -651,7 +681,8 @@ hominy/
   importer/      Sherlock and Maigret import (api.py, app.py; no models)
   mining/        text mining (no models): extract.py, relations.json,
                  adapters/ (IRC, web, PDF, EPUB), store.py (DataFiles),
-                 hominy-mine (cli.py), POST /api/mine (app.py)
+                 crawl.py (web crawler), hominy-mine (cli.py),
+                 hominy-crawl (crawl_cli.py), POST /api/mine (app.py)
   proposal/      graph update proposals: Proposal and ProposalItem models,
                  build.py (from mining), fusion.py (duplicates), api.py
                  (review and commit), app.py (/api/proposals)

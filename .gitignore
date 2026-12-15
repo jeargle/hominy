@@ -17,3 +17,6 @@ dist/
 
 # Files kept by hominy-mine --save (HOMINY_FILES_DIR)
 /files/
+
+# Pages kept by the crawler (HOMINY_CRAWL_CACHE)
+/crawl-cache/

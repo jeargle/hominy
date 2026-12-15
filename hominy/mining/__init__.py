@@ -11,6 +11,7 @@ confidence, that a person can review.
 - ``subject``: the element mined for (``Subject``, ``load_subject``).
 - ``extract``: ``mine`` and ``mine_element``, the entry points.
 - ``cli`` and ``app``: ``hominy-mine`` and ``POST /api/mine``.
+- ``crawl``: a polite web crawler; ``crawl_cli`` is ``hominy-crawl``.
 
 spaCy and the other libraries are optional: ``uv sync --extra mining``.
 """

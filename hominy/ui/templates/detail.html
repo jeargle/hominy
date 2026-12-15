@@ -16,6 +16,9 @@
     {% if uitype.type in ("person", "organization", "place", "event", "project") %}
     <a class="button" href="{{ prefix }}/proposals/new?subject={{ uuid }}" hx-get="{{ prefix }}/proposals/new?subject={{ uuid }}" hx-target="#dialog">Mine a document</a>
     {% endif %}
+    {% if uitype.type in ("person", "organization", "place", "event", "webpage", "account", "project") %}
+    <a class="button" href="{{ prefix }}/proposals/crawl?subject={{ uuid }}" hx-get="{{ prefix }}/proposals/crawl?subject={{ uuid }}" hx-target="#dialog">Crawl the web</a>
+    {% endif %}
     {% if uitype.type in ("person", "organization", "place", "event", "account", "project") %}
     <form method="post" action="{{ prefix }}/proposals/fusion" class="inline">
       {% if uitype.type != "project" %}<input type="hidden" name="subject" value="{{ uuid }}">{% endif %}

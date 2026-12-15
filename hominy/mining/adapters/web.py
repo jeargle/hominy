@@ -25,6 +25,8 @@ class Fetched:
     content_type: str | None
     retrieved_at: datetime
     status: int
+    #: Where a redirect (fetched with ``follow_redirects=False``) points.
+    location: str | None = None
 
     @property
     def filename(self) -> str:
@@ -39,10 +41,13 @@ class Fetched:
         return name
 
 
-def fetch(url: str, *, client=None, timeout: float = 30.0) -> Fetched:
-    """GET ``url`` (http or https), following redirects. Raises
-    ``ValueError`` for another scheme, an error status or a page over
-    ``MAX_BYTES``."""
+def fetch(
+    url: str, *, client=None, timeout: float = 30.0, follow_redirects: bool = True
+) -> Fetched:
+    """GET ``url`` (http or https), following redirects (unless
+    ``follow_redirects`` is false: then a redirect is returned, with its
+    ``location``). Raises ``ValueError`` for another scheme, an error status
+    or a page over ``MAX_BYTES``."""
     import httpx2
 
     if urlsplit(url).scheme not in ("http", "https"):
@@ -54,7 +59,7 @@ def fetch(url: str, *, client=None, timeout: float = 30.0) -> Fetched:
         headers={"User-Agent": USER_AGENT},
     )
     try:
-        with client.stream("GET", url) as response:
+        with client.stream("GET", url, follow_redirects=follow_redirects) as response:
             if response.status_code >= 400:
                 raise ValueError(f"{url}: HTTP {response.status_code}")
             chunks, size = [], 0
@@ -72,6 +77,9 @@ def fetch(url: str, *, client=None, timeout: float = 30.0) -> Fetched:
                 else None,
                 retrieved_at=datetime.now(UTC),
                 status=response.status_code,
+                location=response.headers.get("location")
+                if response.is_redirect
+                else None,
             )
     except httpx2.HTTPError as e:
         raise ValueError(f"{url}: {e}") from None
