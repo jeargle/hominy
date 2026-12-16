@@ -54,6 +54,7 @@ SCOPED_PAGES = {t.plural for t in TYPES if t.type != "project"} | {
     "pick",
     "elements",
     "relationship-kinds",
+    "relationship-classes",
     "proposals",
 }
 
@@ -835,6 +836,72 @@ def delete_relationship_kind(request: Request, session: SessionDep, name: str):
 
 
 #
+# Relationship classes
+#
+
+
+def _classes_page(request: Request, session: Session, error=None, values=None):
+    return render(
+        request,
+        "classes.html",
+        classes=relationship_api.request_relationship_class_list(session),
+        kinds=sorted(relationship_api.kind_rules(session)),
+        error=error,
+        values=values or {},
+    )
+
+
+@router.get("/relationship-classes")
+def relationship_classes(request: Request, session: SessionDep, edit: str = ""):
+    """Every relationship class and its kinds; add or change classes
+    (``edit=<name>`` fills the form with one)."""
+    values = None
+    if edit:
+        try:
+            found = relationship_api.request_relationship_class(session, edit)
+        except FORM_ERRORS:
+            found = None
+        if found is not None:
+            values = dict(found, editing=True)
+    return _classes_page(request, session, values=values)
+
+
+@router.post("/relationship-classes")
+async def save_relationship_class(request: Request, session: SessionDep):
+    """Add a class, or change the class with that name."""
+    form = await request.form()
+    name = rel_kinds.clean_kind(str(form.get("name", "")))
+    values = {
+        "kinds": [str(k) for k in form.getlist("kinds")],
+        "description": str(form.get("description", "")).strip() or None,
+    }
+    try:
+        names = {
+            c["name"] for c in relationship_api.request_relationship_class_list(session)
+        }
+        if name in names:
+            relationship_api.update_relationship_class(session, name, **values)
+        else:
+            relationship_api.create_relationship_class(session, name=name, **values)
+    except FORM_ERRORS as e:
+        session.rollback()
+        return _classes_page(
+            request, session, forms.error_message(e), dict(values, name=name)
+        )
+    return redirect(request, "/relationship-classes")
+
+
+@router.post("/relationship-classes/{name}/delete")
+def delete_relationship_class(request: Request, session: SessionDep, name: str):
+    try:
+        relationship_api.delete_relationship_class(session, name)
+    except FORM_ERRORS as e:
+        session.rollback()
+        return _classes_page(request, session, forms.error_message(e))
+    return redirect(request, "/relationship-classes")
+
+
+#
 # Library, detail, create, edit, delete for each type
 #
 
@@ -846,6 +913,7 @@ def library(
     plural: str,
     q: str = "",
     kind: str = "",
+    rel_class: Annotated[str, Query(alias="class")] = "",
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
     uitype = get_type(plural)
@@ -854,6 +922,15 @@ def library(
     filters = {}
     if uitype.filter_param and kind:
         filters[uitype.filter_param] = kind
+    classes = []
+    if uitype.type == "relationship":
+        classes = [
+            c["name"] for c in relationship_api.request_relationship_class_list(session)
+        ]
+        if rel_class in classes:
+            filters["rel_class"] = rel_class
+        else:
+            rel_class = ""
     if (inside := current_project_uuid(request)) and uitype.type != "project":
         filters["project_uuid"] = inside
     rows = uitype.request_many(
@@ -875,6 +952,8 @@ def library(
         "q": q,
         "kind": kind,
         "kinds": kinds,
+        "rel_class": rel_class,
+        "classes": classes,
         "offset": offset,
         "page_size": PAGE_SIZE,
         "has_next": has_next,

@@ -1,4 +1,5 @@
-"""CRUD functions for Relationship, and for custom relationship kinds."""
+"""CRUD functions for Relationship, custom relationship kinds and
+relationship classes."""
 
 from dataclasses import replace
 from uuid import UUID
@@ -16,7 +17,12 @@ from hominy.relationship.kinds import (
     clean_kind,
     kind_error,
 )
-from hominy.relationship.models import Relationship, RelationshipKind
+from hominy.relationship.models import (
+    Relationship,
+    RelationshipClass,
+    RelationshipClassKind,
+    RelationshipKind,
+)
 
 
 def _prepare(obj: Relationship, data: dict) -> dict:
@@ -77,15 +83,19 @@ def request_relationships(
     element_uuid: UUID | str | None = None,
     kind: str | None = None,
     project_uuid: UUID | str | None = None,
+    rel_class: str | None = None,
 ) -> list[dict]:
     """List Relationships. ``element_uuid`` keeps those with that element at
-    either end, ``kind`` filters by kind, ``q`` by a substring of the name,
-    ``project_uuid`` keeps those between members of that Project."""
+    either end, ``kind`` filters by kind, ``rel_class`` by relationship class
+    (any of its kinds), ``q`` by a substring of the name, ``project_uuid``
+    keeps those between members of that Project."""
     stmt = select(Relationship).order_by(Relationship.id).limit(limit).offset(offset)
     if q:
         stmt = stmt.where(Relationship.name.ilike(f"%{q}%"))
     if kind:
         stmt = stmt.where(Relationship.kind == clean_kind(kind))
+    if rel_class:
+        stmt = stmt.where(Relationship.kind.in_(class_kinds(session, rel_class)))
     if element_uuid is not None:
         element = base.get_element(session, Element, element_uuid)
         stmt = stmt.where(
@@ -153,7 +163,7 @@ def request_kind_rule(session: Session, name: str | None) -> Kind | None:
     return _to_kind(row) if row else None
 
 
-def _kind_dict(rule: Kind, count: int) -> dict:
+def _kind_dict(rule: Kind, count: int, classes: list[str]) -> dict:
     return {
         "name": rule.name,
         "from_types": sorted(rule.from_types),
@@ -162,7 +172,21 @@ def _kind_dict(rule: Kind, count: int) -> dict:
         "builtin": rule.builtin,
         "description": rule.description,
         "count": count,
+        "classes": classes,
     }
+
+
+def _kind_classes(session: Session) -> dict[str, list[str]]:
+    """The classes each kind is in, by kind."""
+    found: dict[str, list[str]] = {}
+    rows = session.execute(
+        select(RelationshipClassKind.kind, RelationshipClass.name)
+        .join(RelationshipClass)
+        .order_by(RelationshipClass.name)
+    )
+    for kind, name in rows:
+        found.setdefault(kind, []).append(name)
+    return found
 
 
 def _counts(session: Session) -> dict[str, int]:
@@ -175,20 +199,26 @@ def _counts(session: Session) -> dict[str, int]:
 
 def request_relationship_kind(session: Session, name: str) -> dict:
     """One kind (built-in or custom) as a dict: ``name``, ``from_types``,
-    ``to_types``, ``undirected``, ``builtin``, ``description`` and
-    ``count`` (relationships of that kind)."""
+    ``to_types``, ``undirected``, ``builtin``, ``description``, ``count``
+    (relationships of that kind) and ``classes`` (relationship classes it's
+    in)."""
     rule = request_kind_rule(session, name)
     if rule is None:
         raise base.NotFoundError(f"relationship kind {name!r} not found")
-    return _kind_dict(rule, _counts(session).get(rule.name, 0))
+    return _kind_dict(
+        rule,
+        _counts(session).get(rule.name, 0),
+        _kind_classes(session).get(rule.name, []),
+    )
 
 
 def request_relationship_kind_list(session: Session) -> list[dict]:
     """Every kind, built-in and custom, sorted by name (see
     ``request_relationship_kind``)."""
     counts = _counts(session)
+    classes = _kind_classes(session)
     return [
-        _kind_dict(rule, counts.get(name, 0))
+        _kind_dict(rule, counts.get(name, 0), classes.get(name, []))
         for name, rule in sorted(kind_rules(session).items())
     ]
 
@@ -301,12 +331,132 @@ def update_relationship_kind(session: Session, name: str, **values) -> dict:
 
 
 def delete_relationship_kind(session: Session, name: str) -> None:
-    """Delete a custom kind that no relationship uses."""
+    """Delete a custom kind that no relationship uses. It leaves every
+    relationship class it was in."""
     row = _custom_row(session, name)
     count = _counts(session).get(row.name, 0)
     if count:
         raise base.InvalidValueError(
             f"{count} relationship(s) use {row.name}; change or delete them first"
+        )
+    for member in session.scalars(
+        select(RelationshipClassKind).where(RelationshipClassKind.kind == row.name)
+    ):
+        member.rel_class.members.remove(member)
+    session.delete(row)
+    base.commit(session)
+
+
+#
+# Relationship classes
+#
+
+
+def _class_row(session: Session, name: str) -> RelationshipClass:
+    row = session.scalar(
+        select(RelationshipClass).where(RelationshipClass.name == clean_kind(name))
+    )
+    if row is None:
+        raise base.NotFoundError(f"relationship class {name!r} not found")
+    return row
+
+
+def _class_dict(row: RelationshipClass, counts: dict[str, int]) -> dict:
+    kinds = row.kinds
+    return {
+        "name": row.name,
+        "kinds": kinds,
+        "builtin": row.builtin,
+        "description": row.description,
+        "count": sum(counts.get(k, 0) for k in kinds),
+    }
+
+
+def _check_kinds(session: Session, kinds) -> list[str]:
+    """Clean a class's kinds: each must be a built-in or custom kind."""
+    cleaned = sorted({clean_kind(k) for k in kinds or [] if k and k.strip()})
+    if not cleaned:
+        raise base.InvalidValueError("choose at least one kind for the class")
+    rules = kind_rules(session)
+    unknown = [k for k in cleaned if k not in rules]
+    if unknown:
+        raise base.InvalidValueError(
+            f"unknown relationship kind(s): {', '.join(unknown)}"
+        )
+    return cleaned
+
+
+def class_kinds(session: Session, name: str) -> frozenset[str]:
+    """The kinds in the relationship class with this name."""
+    return frozenset(_class_row(session, name).kinds)
+
+
+def request_relationship_class(session: Session, name: str) -> dict:
+    """One relationship class as a dict: ``name``, ``kinds`` (sorted),
+    ``builtin``, ``description`` and ``count`` (relationships of any of its
+    kinds)."""
+    return _class_dict(_class_row(session, name), _counts(session))
+
+
+def request_relationship_class_list(session: Session) -> list[dict]:
+    """Every relationship class, sorted by name (see
+    ``request_relationship_class``)."""
+    counts = _counts(session)
+    rows = session.scalars(select(RelationshipClass).order_by(RelationshipClass.name))
+    return [_class_dict(row, counts) for row in rows]
+
+
+def create_relationship_class(
+    session: Session,
+    name: str,
+    kinds: list[str],
+    description: str | None = None,
+) -> dict:
+    """Add a relationship class, e.g. ``create_relationship_class(s,
+    "education", ["studied_at"])``. The name is cleaned like a kind's; every
+    kind must exist (built-in or custom). Classes can overlap."""
+    name = clean_kind(name or "")
+    if not name:
+        raise base.MissingFieldError("a relationship class needs a name")
+    if len(name) > 64:
+        raise base.InvalidValueError("a class name is at most 64 characters")
+    exists = session.scalar(
+        select(RelationshipClass.id).where(RelationshipClass.name == name)
+    )
+    if exists is not None:
+        raise base.DuplicateError(f"relationship class {name!r} already exists")
+    row = RelationshipClass(
+        name=name,
+        description=description or None,
+        members=[RelationshipClassKind(kind=k) for k in _check_kinds(session, kinds)],
+    )
+    session.add(row)
+    base.commit(session)
+    return request_relationship_class(session, name)
+
+
+def update_relationship_class(session: Session, name: str, **values) -> dict:
+    """Change a class's ``kinds`` (the whole set) or ``description``.
+    Built-in classes can change too."""
+    row = _class_row(session, name)
+    if values.get("kinds") is not None:
+        wanted = set(_check_kinds(session, values["kinds"]))
+        row.members = [m for m in row.members if m.kind in wanted]
+        have = {m.kind for m in row.members}
+        row.members.extend(RelationshipClassKind(kind=k) for k in sorted(wanted - have))
+    if "description" in values:
+        row.description = values["description"] or None
+    base.commit(session)
+    return request_relationship_class(session, row.name)
+
+
+def delete_relationship_class(session: Session, name: str) -> None:
+    """Delete a class (not its kinds or relationships). Built-in classes
+    can't be deleted."""
+    row = _class_row(session, name)
+    if row.builtin:
+        raise base.InvalidValueError(
+            f"{row.name} is a built-in class and can't be deleted"
         )
     session.delete(row)
     base.commit(session)

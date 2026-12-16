@@ -140,6 +140,11 @@ nothing is fetched from a CDN.
 - **Relationship kinds** (`/relationship-kinds`, linked from the
   Relationships list): every kind with the types it links and how often
   it's used. Add, change or delete custom kinds there.
+- **Relationship classes** (`/relationship-classes`): named sets of kinds,
+  like "family" (parent_of, married_to...) and "employment" (works_for,
+  manages...), which come built in. Classes can overlap and needn't cover
+  every kind. Add classes, or change any class's kinds (custom kinds too);
+  built-in classes can't be deleted. The Relationships list filters by class.
 - **Search** (`/search`) across names and identifier values.
 - **Graph** (`/graph/<uuid>`): the connections around an element, inside
   one of its projects (a selector appears if it's in several). The graph of
@@ -613,12 +618,16 @@ Links between elements are given as UUIDs, e.g. `person_uuid` on an account or
 project or relationship needs `project_uuids` (a list with at least one
 project). A change that breaks a project rule gets a 422 response that says
 which. `GET /api/relationships` also takes
-`element=<uuid>` and `kind=`; `GET /api/identifiers` takes `kind=`.
+`element=<uuid>`, `kind=` and `class=`; `GET /api/identifiers` takes `kind=`.
 `GET /api/relationships/kinds` lists every relationship kind (built in and
 custom) with its `from_types` and `to_types`; `POST` there adds a custom
 kind, and `GET`/`PATCH`/`DELETE /api/relationships/kinds/<name>` read,
 change or delete one. A relationship whose kind doesn't allow its end
-types gets a 422 response.
+types gets a 422 response. `GET /api/relationships/classes` lists the
+relationship classes with their `kinds`; `POST` there adds one
+(`{"name", "kinds", "description"}`), and
+`GET`/`PATCH`/`DELETE /api/relationships/classes/<name>` read, change or
+delete one.
 
 Also:
 

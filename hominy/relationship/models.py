@@ -4,15 +4,22 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import ForeignKey, String, Text, select
+from sqlalchemy import ForeignKey, String, Text, event, insert, select
 from sqlalchemy.orm import Mapped, Session, mapped_column, object_session, relationship
 
 from hominy.main.models import Base, Element
-from hominy.relationship.kinds import KINDS, UNDIRECTED_KINDS, is_undirected
+from hominy.relationship.kinds import (
+    BUILTIN_CLASSES,
+    KINDS,
+    UNDIRECTED_KINDS,
+    is_undirected,
+)
 
 __all__ = [
     "UNDIRECTED_KINDS",
     "Relationship",
+    "RelationshipClass",
+    "RelationshipClassKind",
     "RelationshipKind",
     "is_undirected",
     "undirected_kinds",
@@ -32,6 +39,58 @@ class RelationshipKind(Base):
     to_types: Mapped[str] = mapped_column(String)
     undirected: Mapped[bool] = mapped_column(default=False)
     description: Mapped[str | None] = mapped_column(Text)
+
+
+class RelationshipClass(Base):
+    """A named set of relationship kinds, e.g. "family" (parent_of,
+    married_to...) or "employment" (works_for, manages...). Classes are
+    defined independently: they can overlap, and they needn't cover every
+    kind. ``builtin`` classes (``BUILTIN_CLASSES``) can't be deleted."""
+
+    __tablename__ = "relationship_class"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    builtin: Mapped[bool] = mapped_column(default=False)
+    description: Mapped[str | None] = mapped_column(Text)
+
+    members: Mapped[list[RelationshipClassKind]] = relationship(
+        cascade="all, delete-orphan",
+        order_by=lambda: RelationshipClassKind.kind,
+        back_populates="rel_class",
+    )
+
+    @property
+    def kinds(self) -> list[str]:
+        return sorted(m.kind for m in self.members)
+
+
+class RelationshipClassKind(Base):
+    """One kind in a RelationshipClass. Kinds are named (built-in kinds have
+    no rows), so this holds the kind's name."""
+
+    __tablename__ = "relationship_class_kind"
+
+    class_id: Mapped[int] = mapped_column(
+        ForeignKey("relationship_class.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
+
+    rel_class: Mapped[RelationshipClass] = relationship(back_populates="members")
+
+
+@event.listens_for(RelationshipClassKind.__table__, "after_create")
+def _add_builtin_classes(target, connection, **kw) -> None:
+    """A new database (``create_all``) starts with the built-in classes; the
+    migration that adds the tables adds them too."""
+    classes = RelationshipClass.__table__
+    for name, (description, kinds) in BUILTIN_CLASSES.items():
+        class_id = connection.execute(
+            insert(classes).values(name=name, builtin=True, description=description)
+        ).inserted_primary_key[0]
+        connection.execute(
+            insert(target), [{"class_id": class_id, "kind": k} for k in kinds]
+        )
 
 
 def undirected_kinds(session: Session) -> frozenset[str]:
