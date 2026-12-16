@@ -131,6 +131,30 @@ KINDS: dict[str, Kind] = {k.name: k for k in _KINDS}
 UNDIRECTED_KINDS = frozenset(k.name for k in _KINDS if k.undirected)
 
 
+#: Built-in relationship classes: named sets of kinds, by name, each with its
+#: description and kinds. They are stored in the database like custom classes
+#: (added when the ``relationship_class`` table is made), so their kinds can
+#: change, but they can't be deleted.
+BUILTIN_CLASSES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "family": (
+        "Parents, children, spouses, partners and siblings.",
+        ("married_to", "parent_of", "partner_of", "sibling_of"),
+    ),
+    "employment": (
+        "Who works for, manages, hires or fires whom.",
+        (
+            "board_member_of",
+            "colleague_of",
+            "fired",
+            "head_of",
+            "manages",
+            "recruited",
+            "works_for",
+        ),
+    ),
+}
+
+
 def clean_kind(kind: str) -> str:
     """``"Works For "`` -> ``"works_for"``."""
     return kind.strip().lower().replace(" ", "_")

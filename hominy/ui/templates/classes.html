@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Relationship classes{% endblock %}
+{% block content %}
+<div class="section-head">
+  <h1><span class="dot type-relationship"></span>Relationship classes</h1>
+  <span><a class="button" href="{{ prefix }}/relationship-kinds">Kinds</a> <a class="button" href="{{ prefix }}/relationships">Relationships</a></span>
+</div>
+<p class="muted">A class is a named set of relationship kinds, like family (parent_of, married_to...) or employment (works_for, manages...). Classes can overlap and needn't cover every kind. Built-in classes can change but can't be deleted.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<table class="library">
+  <thead>
+    <tr><th>Class</th><th>Kinds</th><th class="right">In use</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for c in classes %}
+    <tr>
+      <td><a href="{{ prefix }}/relationships?class={{ c.name }}">{{ c.name }}</a>{% if not c.builtin %} <span class="muted">custom</span>{% endif %}{% if c.description %}<br><small class="muted">{{ c.description }}</small>{% endif %}</td>
+      <td>{% for k in c.kinds %}<a href="{{ prefix }}/relationships?kind={{ k }}">{{ k }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td class="right">{{ c.count }}</td>
+      <td class="right nowrap">
+        <a href="{{ prefix }}/relationship-classes?edit={{ c.name }}#class-form">edit</a>
+        {% if not c.builtin %}
+        <form class="inline" method="post" action="{{ prefix }}/relationship-classes/{{ c.name }}/delete">
+          <button class="link-button" onclick="return confirm('Delete the class {{ c.name }}? Its kinds and relationships stay.')">delete</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">No classes yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<section class="box" id="class-form">
+  <h2>{{ "Change the class " ~ values.name if values.get("editing") else "Add a class" }}</h2>
+  <form method="post" action="{{ prefix }}/relationship-classes" class="edit">
+    <div class="field">
+      <label for="class-name">Name <span class="req" aria-hidden="true">*</span></label>
+      <input id="class-name" name="name" value="{{ values.get('name', '') }}" required placeholder="e.g. education"{% if values.get("editing") %} readonly{% endif %}>
+      <small class="muted">Saving the name of an existing class changes it.</small>
+    </div>
+    <fieldset>
+      <legend>Kinds</legend>
+      {% for k in kinds %}<label class="nowrap"><input type="checkbox" name="kinds" value="{{ k }}"{% if k in values.get("kinds", []) %} checked{% endif %}> {{ k }}</label> {% endfor %}
+    </fieldset>
+    <div class="field">
+      <label for="class-description">Description</label>
+      <input id="class-description" name="description" value="{{ values.get('description') or '' }}">
+    </div>
+    <div class="actions"><button class="primary">Save class</button>{% if values.get("editing") %} <a href="{{ prefix }}/relationship-classes">Cancel</a>{% endif %}</div>
+  </form>
+</section>
+{% endblock %}

@@ -159,6 +159,7 @@ def test_custom_kind(session, some):
         "builtin": False,
         "description": None,
         "count": 0,
+        "classes": [],
     }
     link(session, some, "ann", "mentors", "acme")
     with pytest.raises(InvalidValueError, match="mentors goes from a person"):

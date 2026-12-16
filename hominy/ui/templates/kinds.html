@@ -3,13 +3,13 @@
 {% block content %}
 <div class="section-head">
   <h1><span class="dot type-relationship"></span>Relationship kinds</h1>
-  <a class="button" href="{{ prefix }}/relationships">Relationships</a>
+  <span><a class="button" href="{{ prefix }}/relationship-classes">Classes</a> <a class="button" href="{{ prefix }}/relationships">Relationships</a></span>
 </div>
 <p class="muted">Each kind links only certain types of element: a person is married to a person, an organization is located in a place. Built-in kinds can't change; add your own below, saying which types each end takes.</p>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <table class="library">
   <thead>
-    <tr><th>Kind</th><th>From</th><th></th><th>To</th><th class="right">In use</th><th></th></tr>
+    <tr><th>Kind</th><th>From</th><th></th><th>To</th><th>Classes</th><th class="right">In use</th><th></th></tr>
   </thead>
   <tbody>
     {% for k in kinds %}
@@ -18,6 +18,7 @@
       <td>{{ k.from_types|join(", ") }}</td>
       <td class="muted">{{ "—" if k.undirected else "→" }}</td>
       <td>{{ k.to_types|join(", ") }}</td>
+      <td>{% for c in k.classes %}<a href="{{ prefix }}/relationships?class={{ c }}">{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td>
       <td class="right">{{ k.count }}</td>
       <td class="right nowrap">
         {% if not k.builtin %}

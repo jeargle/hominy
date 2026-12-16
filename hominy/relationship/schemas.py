@@ -57,3 +57,22 @@ class RelationshipKindRead(BaseModel):
     builtin: bool = Field(description="Built in (can't change) or custom")
     description: str | None
     count: int = Field(description="Relationships of this kind")
+    classes: list[str] = Field(
+        default_factory=list, description="Relationship classes it's in"
+    )
+
+
+class RelationshipClassIn(BaseModel):
+    name: str | None = Field(None, description="e.g. education (create only)")
+    kinds: list[str] | None = Field(
+        None, description="The kinds in the class, e.g. [studied_at]"
+    )
+    description: str | None = None
+
+
+class RelationshipClassRead(BaseModel):
+    name: str
+    kinds: list[str]
+    builtin: bool = Field(description="Built in (can't be deleted) or added")
+    description: str | None
+    count: int = Field(description="Relationships of any of its kinds")

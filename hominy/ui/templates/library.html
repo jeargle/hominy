@@ -4,7 +4,7 @@
 <div class="section-head">
   <h1><span class="dot type-{{ uitype.type }}"></span>{{ uitype.label_plural }}</h1>
   <span>
-    {% if uitype.type == "relationship" %}<a class="button" href="{{ prefix }}/relationship-kinds">Kinds</a>{% endif %}
+    {% if uitype.type == "relationship" %}<a class="button" href="{{ prefix }}/relationship-kinds">Kinds</a> <a class="button" href="{{ prefix }}/relationship-classes">Classes</a>{% endif %}
     <a class="button primary" href="{{ prefix }}/{{ uitype.plural }}/new">New {{ uitype.label.lower() }}</a>
   </span>
 </div>
@@ -17,6 +17,12 @@
   <select name="kind" aria-label="Kind">
     <option value="">Any kind</option>
     {% for k in kinds %}<option{% if k == kind %} selected{% endif %}>{{ k }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  {% if classes %}
+  <select name="class" aria-label="Class">
+    <option value="">Any class</option>
+    {% for c in classes %}<option{% if c == rel_class %} selected{% endif %}>{{ c }}</option>{% endfor %}
   </select>
   {% endif %}
   <noscript><button>Filter</button></noscript>
