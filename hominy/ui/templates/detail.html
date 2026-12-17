@@ -52,6 +52,17 @@
     <span class="card-blurb">Everything in this project and how it's linked.</span>
   </a>
 </section>
+{% if graph_views %}
+<section id="graph-views">
+  <h2>Saved graph views</h2>
+  <ul class="plain">
+    {% for v in graph_views %}
+    <li><a href="/projects/{{ uuid }}/graph/{{ v.center_uuid }}?view={{ v.uuid }}">{{ v.name }}</a>
+      <span class="muted">· {{ "whole project" if v.center_uuid == uuid else "around " ~ (v.center_name or "an unnamed element") }}{% if v.center_uuid != uuid %}, depth {{ v.depth }}{% endif %} · {{ v.node_count }} nodes · saved {{ v.updated_at.strftime("%Y-%m-%d %H:%M") }} UTC</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% endif %}
 <div class="add-linked">
   <span class="muted">Add linked:</span>

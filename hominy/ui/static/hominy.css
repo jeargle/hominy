@@ -261,6 +261,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
   display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; border: none; padding: 0; margin: 0 0 0.6rem;
 }
 .type-toggles legend { float: left; margin-right: 0.6rem; color: var(--muted); }
+.graph-views { display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; align-items: center; margin: 0 0 0.6rem; }
+.graph-views .is-dirty { color: var(--danger); }
+#view-form label { display: block; margin: 0.8rem 0 0.3rem; }
+#view-form input { width: 100%; }
 .graph-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1rem; }
 @media (max-width: 800px) { .graph-wrap { grid-template-columns: 1fr; } }
 #graph {
