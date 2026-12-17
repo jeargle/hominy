@@ -20,6 +20,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
@@ -454,9 +455,27 @@ def graph(
     uuid: UUID,
     depth: int = 1,
     project: UUID | None = None,
+    view: UUID | None = None,
 ):
     """The graph around an element, inside one of its projects (``project``,
-    or its first), or the graph of a whole project."""
+    or its first), or the graph of a whole project. ``view`` applies a saved
+    graph view of the project (#55), centered where it was saved."""
+    saved = None
+    if view is not None:
+        try:
+            saved = project_api.request_graph_view(
+                session, current_project_uuid(request) or project, view
+            )
+        except (NotFoundError, ValueError, TypeError):
+            return not_found(request, "That graph view")
+        if saved["center_uuid"] != uuid:
+            prefix = project_prefix(current_project(request))
+            scope = "" if prefix else f"&project={saved['project_uuid']}"
+            return RedirectResponse(
+                f"{prefix}/graph/{saved['center_uuid']}?view={view}{scope}"
+            )
+        depth = saved["depth"]
+        project = saved["project_uuid"]
     try:
         element = api.request_element(session, uuid)
     except NotFoundError:
@@ -488,6 +507,7 @@ def graph(
         "labels": {t.type: t.label for t in graph_types},
         "plurals": {t.type: t.plural for t in graph_types},
         "prefix": project_prefix(current_project(request)),
+        "view": jsonable_encoder(saved) if saved else None,
     }
     return render(
         request,
@@ -1206,6 +1226,7 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
         context["open_proposals"] = len(
             request_proposals(session, project_uuid=uuid, status="open", limit=1000)
         )
+        context["graph_views"] = project_api.request_graph_views(session, uuid)
     if uitype.type == "identifier":
         context["same_value"] = same_value_context(session, uuid)
     if uitype.type in identifier_api.ALIAS_HOLDERS:

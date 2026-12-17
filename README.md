@@ -157,6 +157,16 @@ nothing is fetched from a CDN.
   are newly added (a new center, more depth, a type turned back on).
   Spacing stretches the layout for dense graphs. Its data comes from
   `GET /api/elements/<uuid>/graph?project=<uuid>`.
+  **Saved views** keep a graph as you've arranged it: *Save as new view*
+  stores its center, depth, type filters, layout settings and node
+  positions under a name (unique in the project). Choosing a view from
+  *Saved view* (or from the project page, which lists them) applies it to
+  the graph as it is now: nodes and links added since it was saved are
+  shown too, laid out around the saved ones, which stay where they were.
+  The applied view stays active; after any change (moving a node, a
+  filter, the depth, a new center) *Update view* saves the graph into it
+  again. Views can be renamed and deleted. `?view=<uuid>` on a graph
+  address opens one.
 
 - **Proposals** (`/projects/<uuid>/proposals`): changes to the graph
   found by mining a document or by looking for duplicates, to accept or
@@ -314,7 +324,11 @@ Another project keeps its own copies.
 organization; organization to its webpages; data file to elements). It stays
 inside one project: `project_uuid`, or the element's first project. The graph
 of a project is all of its members and the links between them; projects and
-relationships are never nodes. `count_elements(session)` and
+relationships are never nodes. Saved graph views live in
+`hominy.project.api`: `create_graph_view(session, project_uuid, name=...,
+center_uuid=..., depth=..., settings=..., nodes=..., edges=...)`,
+`request_graph_views()`, `request_graph_view()`, `update_graph_view()` and
+`delete_graph_view()`. `count_elements(session)` and
 `request_elements_by_uuid(session, uuids)` are small helpers the web
 interface uses too.
 
@@ -636,6 +650,10 @@ Also:
 - `GET /api/elements/<uuid>/graph?depth=1&project=<uuid>` returns the nodes
   and edges around an element inside one project (relationships, plus direct
   links such as account to platform); for a project, all of its members
+- `GET`/`POST /api/projects/<uuid>/views` lists or saves a project's graph
+  views; `GET`/`PATCH`/`DELETE /api/projects/<uuid>/views/<view uuid>`
+  reads, updates (any fields: rename, or save the graph again) or deletes
+  one
 - `GET`/`POST /api/elements/<uuid>/notes` lists or adds notes;
   `PATCH`/`DELETE /api/notes/<id>` edits or removes one
 - `GET`/`POST /api/elements/<uuid>/sources` lists or adds sources;

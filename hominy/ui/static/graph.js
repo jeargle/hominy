@@ -7,6 +7,11 @@
 // Redraws are incremental: nodes already on screen keep their positions, and
 // only new nodes are laid out. "Fixed" layout pins every node once it has
 // settled, so manual placements stay where they were dropped.
+// Saved views (#55): the center, depth, filters, layout settings and node
+// positions can be saved under a name in the project, and applied again.
+// Applying one fetches the graph afresh, so nodes added since it was saved
+// are shown too, placed by the simulation. Once a view is applied it stays
+// the active one; any change marks it as changed, ready to be updated.
 (function () {
   "use strict";
   const cfg = window.HOMINY_GRAPH;
@@ -28,6 +33,11 @@
   let data = null;
   let selected = null; // uuid of the node shown in the side panel
   let visible = { nodes: [], edges: [] };
+  let activeView = null; // the saved view last applied or saved (#55)
+  let viewDirty = false; // changed since then
+  // Nodes of a view just applied: held where they were saved while any new
+  // nodes settle around them, then (in force layout) let go again.
+  let viewPinned = new Set();
 
   toggles.forEach((box) => {
     box.checked = !hidden.has(box.value);
@@ -35,11 +45,13 @@
       if (box.checked) hidden.delete(box.value);
       else hidden.add(box.value);
       localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
+      markDirty();
       draw();
     });
   });
   depthEl.addEventListener("change", () => {
     depth = +depthEl.value;
+    markDirty();
     load(center, true);
   });
   const showControls = () => {
@@ -50,7 +62,9 @@
   if (projectEl) {
     projectEl.addEventListener("change", () => {
       project = projectEl.value;
-      load(center, true);
+      // Views belong to a project, so switching projects leaves the view.
+      setActiveView(null);
+      load(center, true).then(loadViews);
     });
   }
   const scopeEl = document.getElementById("graph-scope");
@@ -74,7 +88,9 @@
   // stays in it; otherwise the project is a query parameter.
   const prefix = cfg.prefix || "";
   const pageUrl = () =>
-    `${prefix}/graph/${center}?depth=${depth}` + (project && !prefix ? `&project=${project}` : "");
+    `${prefix}/graph/${center}?depth=${depth}` +
+    (project && !prefix ? `&project=${project}` : "") +
+    (activeView && !viewDirty ? `&view=${activeView.uuid}` : "");
 
   const urlFor = (node) =>
     cfg.plurals[node.type] ? `${prefix}/${cfg.plurals[node.type]}/${node.uuid}` : `${prefix}/elements/${node.uuid}`;
@@ -161,7 +177,7 @@
       `<p class="muted">Click a node to see it here, double-click to center on it, drag to move it. Click a labelled line to open that relationship.</p>`;
     panel.scrollTop = 0;
     const btn = document.getElementById("recenter");
-    if (btn) btn.addEventListener("click", () => load(node.uuid, true));
+    if (btn) btn.addEventListener("click", () => recenter(node.uuid));
     panel.querySelectorAll("[data-select]").forEach((a) =>
       a.addEventListener("click", (e) => {
         e.preventDefault();
@@ -216,7 +232,9 @@
   layoutEl.value = layout;
   layoutEl.addEventListener("change", () => {
     layout = layoutEl.value;
+    viewPinned = new Set();
     localStorage.setItem(LAYOUT_KEY, layout);
+    markDirty();
     if (isFixed()) {
       // Freeze everything where it is now.
       simulation.stop();
@@ -232,6 +250,7 @@
   spacingEl.addEventListener("input", () => {
     spacing = +spacingEl.value;
     localStorage.setItem(SPACING_KEY, spacing);
+    markDirty();
     applyForces();
     // In fixed mode only unpinned (new or dragged-free) nodes move.
     simulation.alpha(0.3).restart();
@@ -240,6 +259,7 @@
   labelsEl.checked = localStorage.getItem(LABELS_KEY) !== "off";
   labelsEl.addEventListener("change", () => {
     localStorage.setItem(LABELS_KEY, labelsEl.checked ? "on" : "off");
+    markDirty();
     showEdgeLabels();
   });
   showEdgeLabels();
@@ -298,7 +318,17 @@
   // Fixed layout: once the new nodes have settled, they join the fixed set.
   simulation.on("end", () => {
     if (isFixed()) visible.nodes.forEach(pin);
+    releaseViewPins();
   });
+  function releaseViewPins() {
+    if (!isFixed()) {
+      viewPinned.forEach((uuid) => {
+        const d = nodeCache.get(uuid);
+        if (d && uuid !== center) unpin(d);
+      });
+    }
+    viewPinned = new Set();
+  }
 
   function ticked() {
     link
@@ -319,13 +349,16 @@
     .on("start", (e, d) => {
       if (!e.active) simulation.alphaTarget(0.3).restart();
       pin(d);
+      d.dragged = false;
     })
     .on("drag", (e, d) => {
       d.fx = e.x;
       d.fy = e.y;
+      d.dragged = true;
     })
     .on("end", (e, d) => {
       if (!e.active) simulation.alphaTarget(0);
+      if (d.dragged) markDirty();
       // Fixed layout keeps the node where it was dropped; force layout lets
       // it go again (the center always stays pinned).
       if (!isFixed() && d.uuid !== center) unpin(d);
@@ -381,7 +414,7 @@
       if (d.uuid === center) {
         d.fx = 0;
         d.fy = 0;
-      } else if (!isFixed() && d.fx != null) {
+      } else if (!isFixed() && d.fx != null && !viewPinned.has(d.uuid)) {
         unpin(d); // e.g. the old center
       }
     });
@@ -416,11 +449,11 @@
         g.on("click", (e, d) => showPanel(d));
         g.on("dblclick", (e, d) => {
           e.stopPropagation();
-          if (d.uuid !== center) load(d.uuid, true);
+          if (d.uuid !== center) recenter(d.uuid);
         });
         g.on("focus", (e, d) => showPanel(d));
         g.on("keydown", (e, d) => {
-          if (e.key === "Enter" && d.uuid !== center) load(d.uuid, true);
+          if (e.key === "Enter" && d.uuid !== center) recenter(d.uuid);
         });
         g.call(drag);
         return g;
@@ -440,7 +473,10 @@
     // Fixed layout with nothing new: nothing needs to move.
     const free = nodes.some((d) => d.fx == null);
     if (free) simulation.alpha(added.length ? 0.8 : 0.3).restart();
-    else simulation.stop();
+    else {
+      simulation.stop();
+      releaseViewPins();
+    }
 
     const shown = nodes.find((n) => n.uuid === selected) || nodes.find((n) => n.uuid === center);
     if (shown) showPanel(shown, true);
@@ -464,6 +500,229 @@
       "</tbody></table>";
   }
 
+  function recenter(uuid) {
+    markDirty();
+    load(uuid, true);
+  }
+
+  // --- Saved views (#55) -----------------------------------------------------
+  const viewsEl = document.getElementById("graph-views");
+  const viewSelect = document.getElementById("view-select");
+  const viewState = document.getElementById("view-state");
+  const viewButtons = {
+    save: document.getElementById("view-save"),
+    update: document.getElementById("view-update"),
+    rename: document.getElementById("view-rename"),
+    remove: document.getElementById("view-delete"),
+  };
+  const viewDialog = document.getElementById("view-dialog");
+  const viewForm = document.getElementById("view-form");
+  const viewName = document.getElementById("view-name");
+  const viewError = document.getElementById("view-error");
+  let views = [];
+  let dialogMode = "create";
+
+  const viewsUrl = () => `/api/projects/${project}/views`;
+
+  function markDirty() {
+    if (!activeView || viewDirty) return;
+    viewDirty = true;
+    showViewState();
+  }
+
+  function setActiveView(view) {
+    activeView = view;
+    viewDirty = false;
+    showViewState();
+  }
+
+  function showViewState() {
+    if (!viewsEl) return;
+    viewSelect.value = activeView ? activeView.uuid : "";
+    viewState.textContent = !activeView ? "" : viewDirty ? "Changed since it was saved." : "";
+    viewState.classList.toggle("is-dirty", viewDirty);
+    viewButtons.update.hidden = !activeView;
+    viewButtons.update.disabled = !viewDirty;
+    viewButtons.update.classList.toggle("primary", viewDirty);
+    viewButtons.rename.hidden = !activeView;
+    viewButtons.remove.hidden = !activeView;
+    // The address names the view only while it's showing as saved.
+    if (history.state) history.replaceState({ center, depth, project }, "", pageUrl());
+  }
+
+  async function loadViews() {
+    if (!viewsEl) return;
+    viewsEl.hidden = !project;
+    if (!project) return;
+    const response = await fetch(viewsUrl());
+    views = response.ok ? await response.json() : [];
+    viewSelect.replaceChildren(
+      new Option("None", ""),
+      ...views.map((v) => new Option(v.name, v.uuid))
+    );
+    showViewState();
+  }
+
+  // The graph as it's shown now, in the shape the views API takes.
+  function snapshot() {
+    const round = (v) => Math.round(v * 10) / 10;
+    return {
+      center_uuid: center,
+      depth,
+      settings: {
+        hidden_types: [...hidden],
+        layout,
+        spacing,
+        edge_labels: labelsEl.checked,
+      },
+      nodes: visible.nodes
+        .filter((n) => Number.isFinite(n.x) && Number.isFinite(n.y))
+        .map((n) => ({ uuid: n.uuid, x: round(n.x), y: round(n.y), fixed: n.fx != null })),
+      edges: visible.edges.map((e) => ({
+        source: e.source.uuid || e.source,
+        target: e.target.uuid || e.target,
+        kind: e.kind,
+        uuid: e.uuid || null,
+      })),
+    };
+  }
+
+  // Show a saved view: its settings, then the graph fetched afresh, with
+  // saved nodes where they were and any new ones laid out around them.
+  function applyView(view, push) {
+    const s = view.settings;
+    hidden = new Set(s.hidden_types);
+    toggles.forEach((box) => (box.checked = !hidden.has(box.value)));
+    layout = s.layout;
+    layoutEl.value = layout;
+    spacing = s.spacing;
+    spacingEl.value = spacing;
+    applyForces();
+    labelsEl.checked = s.edge_labels;
+    showEdgeLabels();
+    depth = view.depth;
+    depthEl.value = depth;
+    project = view.project_uuid;
+    if (projectEl) projectEl.value = project;
+    simulation.stop();
+    nodeCache.clear();
+    view.nodes.forEach((n) =>
+      nodeCache.set(n.uuid, {
+        uuid: n.uuid,
+        x: n.x,
+        y: n.y,
+        fx: n.x,
+        fy: n.y,
+      })
+    );
+    viewPinned = new Set(view.nodes.map((n) => n.uuid));
+    setActiveView(view);
+    return load(view.center_uuid, push);
+  }
+
+  async function sendView(method, url, body) {
+    const response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (response.ok) return response.status === 204 ? null : response.json();
+    let detail = `The server said ${response.status}.`;
+    try {
+      const err = await response.json();
+      if (typeof err.detail === "string") detail = err.detail;
+      else if (Array.isArray(err.detail)) detail = err.detail.map((d) => d.msg).join("; ");
+    } catch (_) {
+      // not JSON: keep the status
+    }
+    throw new Error(detail);
+  }
+
+  function openViewDialog(mode) {
+    dialogMode = mode;
+    document.getElementById("view-dialog-title").textContent = mode === "rename" ? "Rename view" : "Save as a new view";
+    viewName.value = mode === "rename" ? activeView.name : "";
+    viewError.hidden = true;
+    viewDialog.showModal();
+    viewName.focus();
+  }
+
+  if (viewsEl) {
+    viewSelect.addEventListener("change", async () => {
+      const uuid = viewSelect.value;
+      if (!uuid) {
+        setActiveView(null);
+        return;
+      }
+      if (viewDirty && !confirm(`Discard the changes to "${activeView.name}"?`)) {
+        viewSelect.value = activeView.uuid;
+        return;
+      }
+      try {
+        applyView(await sendView("GET", `${viewsUrl()}/${uuid}`), true);
+      } catch (e) {
+        statusEl.textContent = `Couldn't open that view: ${e.message}`;
+        showViewState();
+      }
+    });
+    viewButtons.save.addEventListener("click", () => openViewDialog("create"));
+    viewButtons.rename.addEventListener("click", () => openViewDialog("rename"));
+    viewButtons.update.addEventListener("click", async () => {
+      if (!activeView || !data) return;
+      try {
+        setActiveView(await sendView("PATCH", `${viewsUrl()}/${activeView.uuid}`, snapshot()));
+        statusEl.textContent = `Updated the view "${activeView.name}".`;
+      } catch (e) {
+        statusEl.textContent = `Couldn't update the view: ${e.message}`;
+      }
+    });
+    viewButtons.remove.addEventListener("click", async () => {
+      if (!activeView || !confirm(`Delete the saved view "${activeView.name}"? The graph stays as it is.`)) return;
+      try {
+        const name = activeView.name;
+        await sendView("DELETE", `${viewsUrl()}/${activeView.uuid}`);
+        setActiveView(null);
+        await loadViews();
+        statusEl.textContent = `Deleted the view "${name}".`;
+      } catch (e) {
+        statusEl.textContent = `Couldn't delete the view: ${e.message}`;
+      }
+    });
+    viewDialog.addEventListener("click", (e) => {
+      if (e.target.matches("[data-close-view]")) viewDialog.close();
+    });
+    viewForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = viewName.value.trim();
+      if (!name) {
+        viewError.textContent = "Give the view a name.";
+        viewError.hidden = false;
+        viewName.focus();
+        return;
+      }
+      try {
+        const view =
+          dialogMode === "rename"
+            ? await sendView("PATCH", `${viewsUrl()}/${activeView.uuid}`, { name })
+            : await sendView("POST", viewsUrl(), { name, ...snapshot() });
+        // Renaming keeps any unsaved changes unsaved.
+        const dirty = dialogMode === "rename" && viewDirty;
+        activeView = view;
+        viewDirty = dirty;
+        await loadViews(); // shows the state too
+        viewDialog.close();
+        statusEl.textContent = dialogMode === "rename" ? `Renamed the view to "${view.name}".` : `Saved the view "${view.name}".`;
+      } catch (err) {
+        viewError.textContent = err.message;
+        viewError.hidden = false;
+      }
+    });
+  }
+
   history.replaceState({ center, depth, project }, "", pageUrl());
-  load(center, false);
+  if (cfg.view) {
+    applyView(cfg.view, false).then(loadViews);
+  } else {
+    load(center, false).then(loadViews);
+  }
 })();

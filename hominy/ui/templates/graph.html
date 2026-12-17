@@ -39,6 +39,33 @@
 {% else %}
 <p class="error" role="alert">This element isn't in any project, so it has no graph. Add it to a project on its <a href="{{ element_url(element) }}">details page</a>.</p>
 {% endif %}
+{% if project %}
+<div class="graph-views" id="graph-views">
+  <label>Saved view
+    <select id="view-select"><option value="">None</option></select>
+  </label>
+  <span class="muted" id="view-state" aria-live="polite"></span>
+  <button type="button" id="view-update" hidden title="Save the graph as it is now into this view">Update view</button>
+  <button type="button" id="view-save" title="Save the center, depth, filters, layout and node positions under a new name">Save as new view</button>
+  <button type="button" id="view-rename" class="link-button" hidden>Rename</button>
+  <button type="button" id="view-delete" class="link-button danger" hidden>Delete</button>
+</div>
+<dialog id="view-dialog" aria-labelledby="view-dialog-title">
+  <form id="view-form" novalidate>
+    <div class="dialog-head">
+      <h2 id="view-dialog-title">Save view</h2>
+      <button type="button" class="link-button" data-close-view aria-label="Close">✕</button>
+    </div>
+    <p class="error" role="alert" id="view-error" hidden></p>
+    <label>Name <input name="name" id="view-name" maxlength="128" autocomplete="off" required></label>
+    <p class="muted" id="view-hint">Names are unique within the project. Opening the view later shows whatever has been added since, too.</p>
+    <div class="actions">
+      <button class="primary" id="view-submit">Save</button>
+      <button type="button" data-close-view>Cancel</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 <fieldset class="type-toggles" id="type-toggles">
   <legend>Show</legend>
   {% for t in graph_types %}
