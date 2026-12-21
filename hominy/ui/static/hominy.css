@@ -381,3 +381,12 @@ fieldset.link label.check { display: block; }
 fieldset.link select { max-width: 100%; }
 .crawl-record { margin: 0 0 1rem; }
 .crawl-record table { margin-bottom: 0.8rem; }
+
+/* "N others have this value" next to an identifier (#90). */
+.same-value-flag {
+  font-size: 0.85em; padding: 0 0.4em; border-radius: 4px;
+  background: var(--error-bg); color: var(--danger); text-decoration: none; white-space: nowrap;
+}
+.same-value-flag:hover { text-decoration: underline; }
+.graph-panel h3 + ul.plain, #identifiers-accounts h3 + ul.plain { margin-top: 0.2rem; }
+#identifiers-accounts h3 { font-size: 0.95rem; margin: 0.8rem 0 0.2rem; color: var(--muted); }

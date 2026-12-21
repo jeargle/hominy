@@ -1,0 +1,38 @@
+{# What the graph doesn't draw (#90): identifiers, accounts and data files. #}
+<section class="box" id="identifiers-accounts">
+  <h2>Identifiers and accounts <span class="muted">{{ s.identifiers|length + s.accounts|length }}</span></h2>
+  {% if s.identifiers %}
+  <h3>Identifiers</h3>
+  <ul class="plain">
+    {% for i in s.identifiers %}
+    <li><span class="dot type-identifier"></span><a href="{{ prefix }}/identifiers/{{ i.uuid }}">{{ i.value }}</a>
+      <span class="muted">{{ i.kind }}</span>
+      {% if i.relationship_kind != "uses" %}<a class="kind" href="{{ prefix }}/relationships/{{ i.relationship_uuid }}">{{ i.relationship_kind|replace("_", " ") }}</a>{% endif %}
+      {% if i.same_value %}<a class="same-value-flag" href="{{ prefix }}/identifiers/{{ i.uuid }}#same-value" title="Identifiers with the same value may be the same, or someone else's">{{ i.same_value }} other{{ "s have" if i.same_value > 1 else " has" }} this value</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if s.accounts %}
+  <h3>Accounts</h3>
+  <ul class="plain">
+    {% for a in s.accounts %}
+    <li><span class="dot type-account"></span><a href="{{ prefix }}/accounts/{{ a.uuid }}">{{ a.username or a.name or "account" }}</a>
+      {% if a.platform %}<span class="muted">on</span> <a href="{{ element_url(a.platform) }}">{{ label_of(a.platform) }}</a>{% else %}<span class="muted">(platform not known)</span>{% endif %}
+      {% if a.via != "owner" %}<a class="kind" href="{{ prefix }}/relationships/{{ a.relationship_uuid }}">{{ a.via|replace("_", " ") }}</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if not s.identifiers and not s.accounts %}<p class="muted">None yet. Add them with "Add linked" above.</p>{% endif %}
+</section>
+{% if s.datafiles %}
+<section class="box" id="datafiles">
+  <h2>Data files <span class="muted">{{ s.datafiles|length }}</span></h2>
+  <ul class="plain">
+    {% for d in s.datafiles %}
+    <li><span class="dot type-datafile"></span><a href="{{ prefix }}/datafiles/{{ d.uuid }}">{{ d.name or d.path or "data file" }}</a>{% if d.path and d.name %} <span class="muted">{{ d.path }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

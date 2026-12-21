@@ -125,6 +125,22 @@ def get_graph(
     )
 
 
+@elements_router.get("/{uuid}/metadata", response_model=schemas.MetadataRead)
+def get_metadata(
+    uuid: UUID,
+    session: SessionDep,
+    project: Annotated[
+        UUID | None,
+        Query(description="Count same-value identifiers only in this project"),
+    ] = None,
+):
+    """An element's identifiers, accounts and data files: what the graph
+    doesn't draw as nodes."""
+    from hominy.main.metadata import request_metadata
+
+    return request_metadata(session, uuid, project)
+
+
 class MergeIn(BaseModel):
     drop_uuid: UUID = Field(description="The element to merge in and delete")
 

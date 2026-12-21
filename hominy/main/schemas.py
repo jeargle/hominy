@@ -135,3 +135,44 @@ class GraphRead(BaseModel):
     nodes: list[GraphNode]
     edges: list[GraphEdge]
     truncated: bool
+
+
+# Metadata: what the graph doesn't draw (#90)
+
+
+class ElementRef(BaseModel):
+    uuid: UUID
+    type: str
+    name: str | None
+
+
+class MetadataIdentifier(BaseModel):
+    uuid: UUID
+    kind: str
+    value: str
+    relationship_uuid: UUID
+    relationship_kind: str
+    same_value: int = Field(
+        description="Other identifiers with this kind and value in the project(s)"
+    )
+
+
+class MetadataAccount(BaseModel):
+    uuid: UUID
+    name: str | None
+    username: str | None
+    platform: ElementRef | None = Field(description="A platform or an unknown one")
+    via: str = Field(description="'owner', or the kind of the relationship to it")
+    relationship_uuid: UUID | None
+
+
+class MetadataDataFile(BaseModel):
+    uuid: UUID
+    name: str | None
+    path: str | None
+
+
+class MetadataRead(BaseModel):
+    identifiers: list[MetadataIdentifier]
+    accounts: list[MetadataAccount]
+    datafiles: list[MetadataDataFile]
