@@ -124,6 +124,10 @@
     </section>
     {% endfor %}
 
+    {% if metadata is defined %}
+    {% with s=metadata %}{% include "_metadata.html" %}{% endwith %}
+    {% endif %}
+
     {% if aliases is defined %}
     {% with s=aliases, error=none %}{% include "_aliases.html" %}{% endwith %}
     {% endif %}

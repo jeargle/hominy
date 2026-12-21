@@ -181,15 +181,54 @@
     draw();
   }
 
-  // Element details (description, URL) for the side panel, fetched once per
-  // element so re-selecting a node renders straight away.
+  // Element details (description, URL) and metadata (identifiers, accounts
+  // and data files, which aren't nodes: #90) for the side panel, fetched
+  // once per element and project so re-selecting a node renders straight away.
   const details = new Map();
   async function fetchDetails(uuid) {
-    if (!details.has(uuid)) {
-      const response = await fetch(`/api/elements/${uuid}`);
-      details.set(uuid, response.ok ? await response.json() : {});
+    const key = `${uuid}|${project || ""}`;
+    if (!details.has(key)) {
+      const scope = project ? `?project=${project}` : "";
+      const [el, meta] = await Promise.all([
+        fetch(`/api/elements/${uuid}`),
+        fetch(`/api/elements/${uuid}/metadata${scope}`),
+      ]);
+      const found = el.ok ? await el.json() : {};
+      found.metadata = meta.ok ? await meta.json() : null;
+      details.set(key, found);
     }
-    return details.get(uuid);
+    return details.get(key);
+  }
+
+  // The panel's identifiers, accounts and data files.
+  function metadataHtml(meta) {
+    if (!meta) return "";
+    const kindOf = (k) => `<span class="kind">${esc(k.replaceAll("_", " "))}</span>`;
+    const ids = meta.identifiers.map(
+      (i) =>
+        `<li><span class="dot type-identifier"></span><a href="${prefix}/identifiers/${i.uuid}">${esc(i.value)}</a> ` +
+        `<span class="muted">${esc(i.kind)}</span>` +
+        (i.relationship_kind !== "uses" ? ` ${kindOf(i.relationship_kind)}` : "") +
+        (i.same_value
+          ? ` <a class="same-value-flag" href="${prefix}/identifiers/${i.uuid}#same-value">${i.same_value} other${i.same_value > 1 ? "s have" : " has"} this value</a>`
+          : "") +
+        `</li>`
+    );
+    const accounts = meta.accounts.map(
+      (a) =>
+        `<li><span class="dot type-account"></span><a href="${prefix}/accounts/${a.uuid}">${esc(a.username || a.name || "account")}</a>` +
+        (a.platform
+          ? ` <span class="muted">on</span> <a href="${urlFor(a.platform)}">${esc(nameOf(a.platform))}</a>`
+          : ` <span class="muted">(platform not known)</span>`) +
+        (a.via !== "owner" ? ` ${kindOf(a.via)}` : "") +
+        `</li>`
+    );
+    const files = meta.datafiles.map(
+      (d) =>
+        `<li><span class="dot type-datafile"></span><a href="${prefix}/datafiles/${d.uuid}">${esc(d.name || d.path || "data file")}</a></li>`
+    );
+    const section = (title, items) => (items.length ? `<h3>${title}</h3><ul class="plain">${items.join("")}</ul>` : "");
+    return section("Identifiers", ids) + section("Accounts", accounts) + section("Data files", files);
   }
 
   let panelFor = null; // uuid of the node the panel currently shows
@@ -231,6 +270,7 @@
       `<p><a class="button" href="${urlFor(node)}">Open details</a>` +
       (isCenter ? "" : ` <button type="button" id="recenter">Center here</button>`) +
       `</p>` +
+      metadataHtml(el.metadata) +
       (links.length ? `<h3>Connections shown</h3><ul class="plain">${links.join("")}</ul>` : "") +
       `<p class="muted">Click a node to see it here, double-click to center on it, drag to move it. Click a labelled line to open that relationship or account.</p>`;
     panel.scrollTop = 0;

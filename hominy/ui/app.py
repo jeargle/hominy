@@ -1221,6 +1221,8 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
             continue
         if key == "element_uuids":
             continue  # members section
+        if key == "account_uuids" and uitype.type in ("person", "organization"):
+            continue  # "Identifiers and accounts" section
         if key.endswith("_uuids"):
             collections.append((forms._label(key.removesuffix("s")) + "s", value))
             refs.extend(value)
@@ -1266,6 +1268,10 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
         context["aliases"] = aliases_context(session, uuid)
     if uitype.type == "unknown":
         context["resolve"] = resolve_context(session, uuid)
+    if uitype.type in graph_api.NODE_TYPES:
+        from hominy.main.metadata import request_metadata
+
+        context["metadata"] = request_metadata(session, uuid)
     return context
 
 
