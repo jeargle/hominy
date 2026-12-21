@@ -2,14 +2,15 @@
    `current` is the selected element (dict) or None. For a relationship end,
    `kind_id` (and `direction_id`, or a fixed `end`) name the form's kind and
    direction inputs: results then only offer types that kind allows there,
-   and they refresh when those inputs change. #}
+   and they refresh when those inputs change. `only_types` (comma-separated)
+   limits the results to those types. #}
 <div class="picker">
   {% if current %}
   <label class="pick"><input type="radio" name="{{ field }}" value="{{ current.uuid }}" checked> <span class="dot type-{{ current.type }}"></span>{{ label_of(current) }} <span class="muted">{{ BY_TYPE[current.type].label if current.type in BY_TYPE else current.type }}</span></label>
   {% endif %}
   {% set kind_id = kind_id|default("") %}{% set direction_id = direction_id|default("") %}
   <input type="search" name="q" placeholder="Search to choose..." aria-label="Search for {{ label or 'an element' }}" autocomplete="off"
-         hx-get="{{ prefix }}/pick" hx-vals='{"field": "{{ field }}", "projects": "{{ scope|default("") }}"{% if end|default("") %}, "end": "{{ end }}"{% endif %}}'
+         hx-get="{{ prefix }}/pick" hx-vals='{"field": "{{ field }}", "projects": "{{ scope|default("") }}"{% if only_types|default("") %}, "types": "{{ only_types }}"{% endif %}{% if end|default("") %}, "end": "{{ end }}"{% endif %}}'
          hx-trigger="input changed delay:250ms, search{% if kind_id %}, change from:#{{ kind_id }}{% endif %}{% if direction_id %}, change from:#{{ direction_id }}{% endif %}"
          {% if kind_id %}hx-include="#{{ kind_id }}{% if direction_id %}, #{{ direction_id }}{% endif %}"{% endif %}
          hx-target="next .pick-results" hx-swap="innerHTML" hx-sync="this:replace">

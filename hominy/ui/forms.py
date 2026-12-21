@@ -53,6 +53,19 @@ def _label(name: str) -> str:
     return name.removesuffix("_uuid").replace("_", " ").capitalize()
 
 
+def _option_label(record: dict) -> str:
+    """How a reference choice is listed: its name, else a short id (an
+    unnamed Unknown also gets its description, to tell them apart)."""
+    if record.get("name"):
+        return record["name"]
+    label = str(record["uuid"])[:8]
+    if record.get("type") == "unknown":
+        label = f"? {label}"
+        if record.get("description"):
+            label += f" ({record['description'][:60]})"
+    return label
+
+
 def relationship_kinds(
     session: Session, this_type: str | None = None, other_type: str | None = None
 ) -> list[str]:
@@ -117,7 +130,7 @@ def form_fields(
                 f.target_type = type_of_model(model)
                 target = BY_TYPE[f.target_type]
                 f.options = [
-                    (str(r["uuid"]), r["name"] or str(r["uuid"])[:8])
+                    (str(r["uuid"]), _option_label(r))
                     for r in target.request_many(session, limit=1000)
                     if scope is None or scope & set(r.get("project_uuids", []))
                 ]

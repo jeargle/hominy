@@ -135,6 +135,8 @@ def label_of(element: dict | None) -> str:
     """Something to call an element by, even when it has no name."""
     if not element:
         return "(missing)"
+    if element.get("type") == "unknown" and not element.get("name"):
+        return "?"
     return (
         element.get("name")
         or element.get("value")
@@ -404,10 +406,12 @@ def pick(
     kind: str = "",
     end: str = "",
     direction: str = "",
+    types: str = "",
 ):
     """Search results as radio buttons named ``field``, for choosing any
     element in a form. ``projects`` (comma-separated UUIDs) limits them to
-    elements in those projects. With a relationship ``kind``, only types
+    elements in those projects, and ``types`` (comma-separated) to those
+    types. With a relationship ``kind``, only types
     that kind allows at ``end`` ("from" or "to") are offered; ``direction``
     (the relationship form's "from" = this → picked) can stand in for
     ``end``."""
@@ -416,6 +420,7 @@ def pick(
         scope = {current_project_uuid(request)}
     if not end and direction:
         end = "to" if direction == "from" else "from"
+    only = {t.strip() for t in types.split(",") if t.strip()}
     rule = relationship_api.request_kind_rule(session, kind)
     types = rule.end_types(end) if rule and end in ("from", "to") else None
     results = [
@@ -424,6 +429,7 @@ def pick(
         if e["type"] not in api.NOT_MEMBERS
         and (not scope or scope & set(e["project_uuids"]))
         and (types is None or e["type"] in types)
+        and (not only or e["type"] in only)
     ]
     return render(
         request,
@@ -431,7 +437,8 @@ def pick(
         field=field,
         q=q,
         results=results[:25],
-        types=sorted(types) if types is not None else None,
+        # Unknowns go wherever an entity type does; no need to say so.
+        types=sorted(types - {rel_kinds.UNKNOWN}) if types is not None else None,
         kind=rel_kinds.clean_kind(kind) if kind else "",
     )
 
@@ -1231,7 +1238,35 @@ def _detail_context(session: Session, uitype: UIType, record: dict) -> dict:
         context["same_value"] = same_value_context(session, uuid)
     if uitype.type in identifier_api.ALIAS_HOLDERS:
         context["aliases"] = aliases_context(session, uuid)
+    if uitype.type == "unknown":
+        context["resolve"] = resolve_context(session, uuid)
     return context
+
+
+def resolve_context(session: Session, uuid: UUID) -> dict:
+    """For an Unknown's "Resolve" box: the types it can become (each with
+    why not, if it can't), the accounts it stands in for, and the project
+    scope for the "same as" picker."""
+    from hominy.unknown.api import conversion_problems
+    from hominy.unknown.models import ENTITY_TYPES, Unknown
+
+    unknown = api.get_element(session, Unknown, uuid)
+    return {
+        "types": [
+            (BY_TYPE[t], "; ".join(conversion_problems(session, unknown, t)))
+            for t in ENTITY_TYPES
+        ],
+        "owned": [
+            {"uuid": a.uuid, "type": a.type, "name": a.name}
+            for a in unknown.owned_accounts
+        ],
+        "hosted": [
+            {"uuid": a.uuid, "type": a.type, "name": a.name}
+            for a in unknown.hosted_accounts
+        ],
+        "scope": ",".join(str(p.uuid) for p in unknown.projects),
+        "only_types": ",".join(ENTITY_TYPES),
+    }
 
 
 @router.get("/{plural}/{uuid}")
@@ -1292,6 +1327,54 @@ async def edit(request: Request, session: SessionDep, plural: str, uuid: UUID):
         session.rollback()
         context["error"] = forms.error_message(e)
     return render(request, "form.html", record=record, **context)
+
+
+@router.post("/unknowns/{uuid}/convert")
+async def convert_unknown(request: Request, session: SessionDep, uuid: UUID):
+    """Turn an Unknown into the chosen type, then edit it as that type."""
+    from hominy.unknown.api import convert_unknown
+
+    form = await request.form()
+    type_ = str(form.get("type") or "")
+    try:
+        record = convert_unknown(session, uuid, type_)
+    except NotFoundError:
+        return not_found(request, "That unknown")
+    except FORM_ERRORS as e:
+        session.rollback()
+        return _unknown_error(request, session, uuid, e)
+    return redirect(request, element_url(record) + "/edit")
+
+
+@router.post("/unknowns/{uuid}/merge")
+async def merge_unknown(request: Request, session: SessionDep, uuid: UUID):
+    """Merge an Unknown into the element it turned out to be."""
+    from hominy.main.merge import merge_elements
+
+    form = await request.form()
+    try:
+        keep = forms.parse_uuid(form.get("keep_uuid"))
+        if keep is None:
+            raise forms.InvalidValueError("Choose the element it turned out to be.")
+        record = merge_elements(session, keep, uuid)
+    except NotFoundError:
+        return not_found(request, "That element")
+    except FORM_ERRORS as e:
+        session.rollback()
+        return _unknown_error(request, session, uuid, e)
+    return redirect(request, element_url(record))
+
+
+def _unknown_error(request: Request, session: Session, uuid: UUID, error):
+    uitype = BY_TYPE["unknown"]
+    context = _detail_context(session, uitype, uitype.request_one(session, uuid))
+    return render(
+        request,
+        "detail.html",
+        status_code=422,
+        error=forms.error_message(error),
+        **context,
+    )
 
 
 @router.post("/{plural}/{uuid}/delete")

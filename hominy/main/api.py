@@ -389,10 +389,11 @@ def count_elements(
 def link_rows(session: Session, ids: Iterable[int] | None = None) -> list[tuple]:
     """Links between elements, as ``(from_id, to_id, kind, relationship_id)``
     rows: every Relationship (``relationship_id`` set), plus the direct links
-    (account to platform, username, person and organization; platform to
-    organization; organization to its webpages; data file to elements), which
-    have ``relationship_id`` None. With ``ids``, only links touching those
-    element ids. Project membership isn't a link."""
+    (account to its platform, username and owner, where the platform and
+    owner may be Unknowns; platform to organization; organization to its
+    webpages; data file to elements), which have ``relationship_id`` None.
+    With ``ids``, only links touching those element ids. Project membership
+    isn't a link."""
     from hominy.datafile.models import datafile_element
     from hominy.organization.models import Organization
     from hominy.relationship.models import Relationship
@@ -421,7 +422,9 @@ def link_rows(session: Session, ids: Iterable[int] | None = None) -> list[tuple]
     direct = [
         (acc.c.person_id, acc.c.id, "has_account"),
         (acc.c.organization_id, acc.c.id, "has_account"),
+        (acc.c.unknown_owner_id, acc.c.id, "has_account"),
         (acc.c.id, acc.c.platform_id, "on"),
+        (acc.c.id, acc.c.unknown_platform_id, "on"),
         (acc.c.id, acc.c.identifier_id, "username"),
         (plat.c.id, plat.c.organization_id, "run_by"),
         (org.c.id, org.c.webpage_id, "website"),

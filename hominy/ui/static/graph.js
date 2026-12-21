@@ -94,7 +94,8 @@
 
   const urlFor = (node) =>
     cfg.plurals[node.type] ? `${prefix}/${cfg.plurals[node.type]}/${node.uuid}` : `${prefix}/elements/${node.uuid}`;
-  const nameOf = (node) => node.name || `${cfg.labels[node.type] || node.type} ${node.uuid.slice(0, 8)}`;
+  const nameOf = (node) =>
+    node.name || (node.type === "unknown" ? "?" : `${cfg.labels[node.type] || node.type} ${node.uuid.slice(0, 8)}`);
   const esc = (s) =>
     String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 

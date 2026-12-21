@@ -10,6 +10,33 @@ behind a JSON API. Any two of these can be linked by a typed, dated
 **notes** and **sources** recording where a fact came from, when, and how far
 it's trusted.
 
+## Unknowns
+
+An **unknown** is a placeholder for something you know exists but haven't
+identified yet: the owner of an account a username search found, whoever
+registered a domain, the man in a photo. It's a target for further searches.
+An unknown is an element like any other, usually without a name (it's shown
+as `?`, with a hollow, dashed dot): it belongs to projects and can carry
+notes, sources and relationships. A relationship kind that takes any of
+person, organization, place, event, webpage or platform at one end takes an
+unknown there too.
+
+An account's owner or platform can be an unknown (`unknown_owner_uuid`,
+`unknown_platform_uuid`), in place of a known one. Importing a Maigret or
+Sherlock report without a person gives the accounts of each username one
+unknown owner, reused by later imports; importing it again for a person
+makes that person the owner, and deletes the unknown if nothing else hangs
+off it. For accounts made before, `uv run hominy-unknowns` fills the gaps
+the same way (`--dry-run` to count them, `--project <uuid>` for one
+project).
+
+Once you know what an unknown is, use the **Resolve** box on its page:
+**convert** it to that type, which keeps its ID, UUID, links, notes, sources
+and saved graph positions (accounts it stood in for get it as their owner or
+platform), or **merge** it into the element it turned out to be. A
+conversion that a relationship's kind wouldn't allow (an unknown that is
+someone's `parent_of` can't become a place) is refused.
+
 ## Events and partial dates
 
 An **event** is something that happened: a meeting, an arrest, a wedding, a
@@ -615,6 +642,8 @@ Each element type has the same CRUD endpoints:
 | Person        | `/api/people`         |
 | Organization  | `/api/organizations`  |
 | Place         | `/api/places`         |
+| Event         | `/api/events`         |
+| Unknown       | `/api/unknowns`       |
 | Webpage       | `/api/webpages`       |
 | Platform      | `/api/platforms`      |
 | Account       | `/api/accounts`       |
@@ -673,7 +702,10 @@ Also:
       "http://127.0.0.1:8000/api/import/maigret?project=<uuid>"
   ```
 - `POST /api/elements/<uuid>/merge` with `{"drop_uuid": ...}` merges
-  another element into this one
+  another element into this one (an unknown merged with a known element is
+  converted to its type first)
+- `POST /api/unknowns/<uuid>/convert` with `{"type": "person", "values":
+  {...}}` turns an unknown into a known type in place
 - `POST /api/proposals/mine?subject=<uuid>&mode=build-out&depth=1` mines a
   file (sent and described as for `POST /api/mine`) into a proposal;
   `POST /api/proposals/crawl` with `{"subjects": [...], "seeds": [...],
@@ -699,6 +731,7 @@ hominy/
   person/        Person
   place/         Place
   event/         Event, timelines
+  unknown/       Unknown placeholders, converting them, hominy-unknowns
   organization/  Organization
   webpage/       Webpage, Platform, Account
   identifier/    Identifier

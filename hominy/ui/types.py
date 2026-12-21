@@ -16,6 +16,7 @@ from hominy.person import api as person_api
 from hominy.place import api as place_api
 from hominy.project import api as project_api
 from hominy.relationship import api as relationship_api
+from hominy.unknown import api as unknown_api
 from hominy.webpage import api as webpage_api
 
 
@@ -125,6 +126,12 @@ TYPES: list[UIType] = [
         webpage_api, webpage_api.WEBPAGE, "webpage", "webpages",
         columns=[Column("URL", "url")],
         blurb="Single pages or websites.",
+    ),
+    _ui_type(
+        "unknown", "unknowns", "Unknown", "Unknowns",
+        unknown_api, unknown_api.UNKNOWN, "unknown", "unknowns",
+        columns=[Column("Description", "description")],
+        blurb="Placeholders for things not yet identified: targets to look into.",
     ),
     _ui_type(
         "relationship", "relationships", "Relationship", "Relationships",

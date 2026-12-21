@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from hominy.identifier.models import Identifier
     from hominy.organization.models import Organization
     from hominy.person.models import Person
+    from hominy.unknown.models import Unknown
 
 
 class Webpage(Element):
@@ -64,7 +65,12 @@ class Platform(Element):
 
 class Account(Element):
     """An identifier (usually a username) on a Platform, owned by a person or
-    an organization."""
+    an organization.
+
+    When the owner or the platform isn't known, ``unknown_owner`` or
+    ``unknown_platform`` can point at an Unknown placeholder instead (#88).
+    An unknown owner doesn't go with a known one, nor an unknown platform
+    with a known one."""
 
     __tablename__ = "account"
 
@@ -83,6 +89,12 @@ class Account(Element):
     organization_id: Mapped[int | None] = mapped_column(
         ForeignKey("organization.id", ondelete="SET NULL")
     )
+    unknown_owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("unknown.id", ondelete="SET NULL"), index=True
+    )
+    unknown_platform_id: Mapped[int | None] = mapped_column(
+        ForeignKey("unknown.id", ondelete="SET NULL"), index=True
+    )
 
     platform: Mapped[Platform | None] = relationship(
         back_populates="accounts", foreign_keys=[platform_id]
@@ -95,6 +107,12 @@ class Account(Element):
     )
     organization: Mapped[Organization | None] = relationship(
         back_populates="accounts", foreign_keys=[organization_id]
+    )
+    unknown_owner: Mapped[Unknown | None] = relationship(
+        back_populates="owned_accounts", foreign_keys=[unknown_owner_id]
+    )
+    unknown_platform: Mapped[Unknown | None] = relationship(
+        back_populates="hosted_accounts", foreign_keys=[unknown_platform_id]
     )
 
     __mapper_args__ = {

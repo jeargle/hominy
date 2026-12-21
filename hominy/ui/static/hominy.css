@@ -146,6 +146,8 @@ form.inline { display: inline; }
 .dot.type-webpage { background: var(--c-webpage); }
 .dot.type-datafile { background: var(--c-datafile); }
 .dot.type-relationship { background: var(--c-relationship); }
+/* Unknowns (#88) are hollow and dashed: something still to be found. */
+.dot.type-unknown { background: none; border: 1.5px dashed var(--text); }
 
 /* Home */
 .intro { max-width: 46rem; margin-bottom: 1.5rem; }
@@ -309,6 +311,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 #graph .node.type-project circle { fill: var(--c-project); }
 #graph .node.type-webpage circle { fill: var(--c-webpage); }
 #graph .node.type-datafile circle { fill: var(--c-datafile); }
+#graph .node.type-unknown circle {
+  fill: var(--surface); stroke: var(--text); stroke-width: 1.5px; stroke-dasharray: 3 2;
+}
+#graph .node.type-unknown.is-center circle { stroke-width: 2.5px; }
 main > section { margin-bottom: 1.5rem; }
 #graph .node.is-selected circle { stroke: var(--accent); stroke-width: 3px; }
 .graph-panel h3 { font-size: 0.85rem; color: var(--muted); margin-top: 1rem; }
