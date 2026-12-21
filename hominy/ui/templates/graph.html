@@ -72,6 +72,22 @@
   <label><input type="checkbox" value="{{ t.type }}" checked> <span class="dot type-{{ t.type }}"></span>{{ t.label_plural }}</label>
   {% endfor %}
 </fieldset>
+<fieldset class="type-toggles edge-toggles" id="edge-toggles">
+  <legend>Links</legend>
+  {% for g in edge_groups %}
+  <span class="edge-group">
+    <label><input type="checkbox" data-class="{{ g.name }}" checked> {{ g.label }}</label>
+    {% if g.kinds %}
+    <details>
+      <summary title="Choose kinds in {{ g.label }}"><span class="visually-hidden">Kinds in {{ g.label }}</span></summary>
+      <div class="kind-list">
+        {% for k in g.kinds %}<label><input type="checkbox" data-kind="{{ k }}" checked> {{ k|replace("_", " ") }}</label>{% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </span>
+  {% endfor %}
+</fieldset>
 <div class="graph-wrap">
   <svg id="graph" role="img" aria-label="Connections around {{ label_of(element) }}"></svg>
   <aside class="graph-panel" id="graph-panel" aria-live="polite">

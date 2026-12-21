@@ -38,7 +38,8 @@ class GraphViewNode(BaseModel):
 
 
 class GraphViewEdge(BaseModel):
-    """A link as it was shown; ``uuid`` is the relationship's, if it is one."""
+    """A link as it was shown; ``uuid`` is the relationship's or account's
+    it stands for, if any."""
 
     model_config = ConfigDict(extra="forbid")
     source: UUID
@@ -48,12 +49,16 @@ class GraphViewEdge(BaseModel):
 
 
 class GraphViewSettings(BaseModel):
-    """The graph page's controls: the element types hidden by the type
-    filter, the layout (``force`` or ``fixed``), the spacing and whether
-    links are labelled."""
+    """The graph page's controls: the node types hidden by the type filter,
+    the relationship classes and kinds whose edges are hidden (``other`` is
+    the kinds in no class, ``account`` the account edges), the layout
+    (``force`` or ``fixed``), the spacing and whether links are labelled.
+    A future view type (#60) can supply one of these."""
 
     model_config = ConfigDict(extra="forbid")
     hidden_types: list[str] = Field(default_factory=list)
+    hidden_classes: list[str] = Field(default_factory=list)
+    hidden_kinds: list[str] = Field(default_factory=list)
     layout: Literal["force", "fixed"] = "force"
     spacing: float = Field(1.0, ge=0.4, le=3)
     edge_labels: bool = True

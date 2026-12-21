@@ -263,6 +263,22 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
   display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; border: none; padding: 0; margin: 0 0 0.6rem;
 }
 .type-toggles legend { float: left; margin-right: 0.6rem; color: var(--muted); }
+/* Edge filters (#89): a checkbox per relationship class, opening into its kinds. */
+.edge-group { position: relative; display: inline-flex; align-items: center; gap: 0.15rem; }
+.edge-group details summary { cursor: pointer; list-style: none; color: var(--muted); padding: 0 0.2rem; }
+.edge-group details summary::-webkit-details-marker { display: none; }
+.edge-group details summary::before { content: "▾"; }
+.edge-group details[open] summary::before { content: "▴"; }
+.edge-group .kind-list {
+  position: absolute; z-index: 5; top: 1.6rem; left: 0; min-width: 12rem; max-height: 50vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 0.15rem; padding: 0.5rem 0.7rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.15);
+}
+.edge-group.is-off .kind-list { opacity: 0.55; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
 .graph-views { display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; align-items: center; margin: 0 0 0.6rem; }
 .graph-views .is-dirty { color: var(--danger); }
 #view-form label { display: block; margin: 0.8rem 0 0.3rem; }
@@ -283,8 +299,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 .graph-panel h2 { overflow-wrap: anywhere; }
 #graph .edge line { stroke: var(--edge); stroke-width: 1.5px; }
 #graph .edge line.hit { stroke: transparent; stroke-width: 12px; }
-#graph .edge.is-relationship { cursor: pointer; }
-#graph .edge.is-relationship:hover line:not(.hit) { stroke: var(--text); }
+#graph .edge.is-linked { cursor: pointer; }
+#graph .edge.is-linked:hover line:not(.hit) { stroke: var(--text); }
 /* The halo keeps stacked labels (#62) readable where their line runs through them. */
 #graph .edge text {
   font-size: 10px; fill: var(--muted); text-anchor: middle; pointer-events: none;

@@ -31,6 +31,7 @@ from hominy.datafile import api as datafile_api
 from hominy.event import api as event_api
 from hominy.identifier import api as identifier_api
 from hominy.main import api
+from hominy.main import graph as graph_api
 from hominy.main.api import NotFoundError
 from hominy.main.web import SessionDep
 from hominy.project import api as project_api
@@ -504,15 +505,17 @@ def graph(
     if project not in project_uuids:
         project = project_uuids[0] if project_uuids else None
     projects = names_for(session, project_uuids)
-    graph_types = [t for t in TYPES if t.type not in ("relationship", "project")]
+    known_types = [t for t in TYPES if t.type not in ("relationship", "project")]
+    graph_types = [BY_TYPE[t] for t in graph_api.NODE_TYPES]
+    edge_groups = graph_edge_groups(session)
     meta = {
         "center": str(element["uuid"]),
         "project": str(project) if project else None,
         "projects": {str(u): label_of(p) for u, p in projects.items()},
         "depth": depth,
         "types": [t.type for t in graph_types],
-        "labels": {t.type: t.label for t in graph_types},
-        "plurals": {t.type: t.plural for t in graph_types},
+        "labels": {t.type: t.label for t in known_types},
+        "plurals": {t.type: t.plural for t in known_types},
         "prefix": project_prefix(current_project(request)),
         "view": jsonable_encoder(saved) if saved else None,
     }
@@ -524,8 +527,31 @@ def graph(
         project=project,
         projects=[projects[u] for u in project_uuids if u in projects],
         graph_types=graph_types,
+        edge_groups=edge_groups,
         graph_meta=meta,
     )
+
+
+def graph_edge_groups(session: Session) -> list[dict]:
+    """The graph page's edge filters: each relationship class with its
+    kinds, then "other" (kinds in no class, and direct links such as a
+    platform's organization), then "account"."""
+    classes = relationship_api.request_relationship_class_list(session)
+    in_classes = {k for c in classes for k in c["kinds"]}
+    kinds = set(relationship_api.kind_rules(session)) | set(graph_api._DIRECT_KINDS)
+    groups = [
+        {
+            "name": c["name"],
+            "label": c["name"].replace("_", " ").capitalize(),
+            "kinds": sorted(c["kinds"]),
+        }
+        for c in classes
+    ]
+    groups.append(
+        {"name": graph_api.OTHER, "label": "Other", "kinds": sorted(kinds - in_classes)}
+    )
+    groups.append({"name": graph_api.ACCOUNT, "label": "Accounts", "kinds": []})
+    return groups
 
 
 #

@@ -24,7 +24,9 @@ from hominy.project.api import (
 from hominy.relationship.api import create_relationship
 
 SETTINGS = {
-    "hidden_types": ["identifier"],
+    "hidden_types": ["webpage"],
+    "hidden_classes": ["family"],
+    "hidden_kinds": ["works_for"],
     "layout": "fixed",
     "spacing": 1.5,
     "edge_labels": False,
@@ -95,6 +97,8 @@ def test_defaults_and_whole_project(session, project, some):
     assert view["depth"] == 1
     assert view["settings"] == {
         "hidden_types": [],
+        "hidden_classes": [],
+        "hidden_kinds": [],
         "layout": "force",
         "spacing": 1.0,
         "edge_labels": True,

@@ -17,6 +17,7 @@ from hominy.main.api import (
     request_notes,
     request_sources,
 )
+from hominy.main.graph import NODE_TYPES
 from hominy.person.api import request_people
 from hominy.place.api import request_places
 from hominy.project.api import request_project
@@ -43,9 +44,13 @@ def test_example_loads(session, name):
     assert set(result["elements"].values()) <= members
     extra = [request_element(session, u)["type"] for u in members]
     assert set(extra) - {"identifier"} <= {e["type"] for e in data["elements"].values()}
-    # The project's graph shows every member, and the project isn't a node.
+    # The project's graph shows every entity member, and the project isn't
+    # a node; the raw graph shows every member.
     graph = request_graph(session, result["project_uuid"], max_nodes=1000)
-    assert {n["uuid"] for n in graph["nodes"]} == set(project["element_uuids"])
+    entities = {u for u in members if request_element(session, u)["type"] in NODE_TYPES}
+    assert {n["uuid"] for n in graph["nodes"]} == entities
+    raw = request_graph(session, result["project_uuid"], max_nodes=1000, raw=True)
+    assert {n["uuid"] for n in raw["nodes"]} == members
     assert find_project_rule_violations(session) == []
 
 

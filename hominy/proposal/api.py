@@ -274,7 +274,7 @@ def subgraph(
         found.setdefault(subject.id, subject)
         if depth > 0:
             graph = base.request_graph(
-                session, subject.uuid, depth=depth, project_uuid=project.uuid
+                session, subject.uuid, depth=depth, project_uuid=project.uuid, raw=True
             )
             for node in graph["nodes"]:
                 element = base.get_element(session, Element, node["uuid"])

@@ -12,6 +12,8 @@
 // Applying one fetches the graph afresh, so nodes added since it was saved
 // are shown too, placed by the simulation. Once a view is applied it stays
 // the active one; any change marks it as changed, ready to be updated.
+// Nodes are entities and accounts are edges (#39, #89); the type and link
+// filters are applied by the server, so changing one fetches the graph again.
 (function () {
   "use strict";
   const cfg = window.HOMINY_GRAPH;
@@ -22,10 +24,22 @@
   const titleEl = document.getElementById("graph-title");
   const depthEl = document.getElementById("graph-depth");
   const projectEl = document.getElementById("graph-project");
-  const toggles = document.querySelectorAll("#type-toggles input[type=checkbox]");
+  const typeBoxes = document.querySelectorAll("#type-toggles input[type=checkbox]");
+  const classBoxes = document.querySelectorAll("#edge-toggles input[data-class]");
+  const kindBoxes = document.querySelectorAll("#edge-toggles input[data-kind]");
 
-  const HIDDEN_KEY = "hominy.graph.hidden";
-  let hidden = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]"));
+  // Hidden node types, relationship classes and kinds, kept between visits.
+  const FILTERS_KEY = "hominy.graph.filters";
+  const OLD_HIDDEN_KEY = "hominy.graph.hidden"; // node types only, before #89
+  function storedFilters() {
+    const saved = JSON.parse(localStorage.getItem(FILTERS_KEY) || "null");
+    if (saved) return saved;
+    return { types: JSON.parse(localStorage.getItem(OLD_HIDDEN_KEY) || "[]"), classes: [], kinds: [] };
+  }
+  let filters = toFilters(storedFilters());
+  function toFilters(f) {
+    return { types: new Set(f.types || []), classes: new Set(f.classes || []), kinds: new Set(f.kinds || []) };
+  }
   let center = cfg.center;
   let depth = cfg.depth;
   let project = cfg.project; // uuid of the project the graph is in
@@ -39,16 +53,59 @@
   // nodes settle around them, then (in force layout) let go again.
   let viewPinned = new Set();
 
-  toggles.forEach((box) => {
-    box.checked = !hidden.has(box.value);
+  function showFilters() {
+    typeBoxes.forEach((box) => (box.checked = !filters.types.has(box.value)));
+    classBoxes.forEach((box) => {
+      box.checked = !filters.classes.has(box.dataset.class);
+      box.closest(".edge-group").classList.toggle("is-off", !box.checked);
+    });
+    kindBoxes.forEach((box) => (box.checked = !filters.kinds.has(box.dataset.kind)));
+  }
+  function filterChanged() {
+    localStorage.setItem(
+      FILTERS_KEY,
+      JSON.stringify({ types: [...filters.types], classes: [...filters.classes], kinds: [...filters.kinds] })
+    );
+    showFilters();
+    markDirty();
+    load(center, false);
+  }
+  const toggle = (set, value, on) => (on ? set.delete(value) : set.add(value));
+  typeBoxes.forEach((box) =>
     box.addEventListener("change", () => {
-      if (box.checked) hidden.delete(box.value);
-      else hidden.add(box.value);
-      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
-      markDirty();
-      draw();
+      toggle(filters.types, box.value, box.checked);
+      filterChanged();
+    })
+  );
+  classBoxes.forEach((box) =>
+    box.addEventListener("change", () => {
+      toggle(filters.classes, box.dataset.class, box.checked);
+      filterChanged();
+    })
+  );
+  kindBoxes.forEach((box) =>
+    box.addEventListener("change", () => {
+      // A kind can be in two classes: its boxes go together.
+      toggle(filters.kinds, box.dataset.kind, box.checked);
+      filterChanged();
+    })
+  );
+  // One open kind list at a time; a click elsewhere closes it.
+  document.addEventListener("click", (e) => {
+    document.querySelectorAll("#edge-toggles details[open]").forEach((d) => {
+      if (!d.contains(e.target)) d.open = false;
     });
   });
+  showFilters();
+  // The query string for the filters, as GET .../graph takes them.
+  function filterQuery() {
+    const shown = cfg.types.filter((t) => !filters.types.has(t));
+    return (
+      `&types=${shown.join(",")}` +
+      (filters.classes.size ? `&hide_classes=${encodeURIComponent([...filters.classes].join(","))}` : "") +
+      (filters.kinds.size ? `&hide_kinds=${encodeURIComponent([...filters.kinds].join(","))}` : "")
+    );
+  }
   depthEl.addEventListener("change", () => {
     depth = +depthEl.value;
     markDirty();
@@ -102,7 +159,7 @@
   async function load(uuid, push) {
     statusEl.textContent = "Loading...";
     const scope = project && uuid !== project ? `&project=${project}` : "";
-    const response = await fetch(`/api/elements/${uuid}/graph?depth=${depth}${scope}`);
+    const response = await fetch(`/api/elements/${uuid}/graph?depth=${depth}${scope}${filterQuery()}`);
     if (!response.ok) {
       statusEl.textContent = `Couldn't load the graph (${response.status}).`;
       return;
@@ -160,7 +217,7 @@
         const other = byId.get(s === node.uuid ? t : s);
         const arrow = e.undirected ? "↔" : s === node.uuid ? "→" : "←";
         return other
-          ? `<li>${arrow} <span class="kind">${esc(e.kind)}</span> ` +
+          ? `<li>${arrow} <span class="kind">${esc(e.label || e.kind)}</span> ` +
               `<a href="#" data-select="${other.uuid}">${esc(nameOf(other))}</a></li>`
           : null;
       })
@@ -175,7 +232,7 @@
       (isCenter ? "" : ` <button type="button" id="recenter">Center here</button>`) +
       `</p>` +
       (links.length ? `<h3>Connections shown</h3><ul class="plain">${links.join("")}</ul>` : "") +
-      `<p class="muted">Click a node to see it here, double-click to center on it, drag to move it. Click a labelled line to open that relationship.</p>`;
+      `<p class="muted">Click a node to see it here, double-click to center on it, drag to move it. Click a labelled line to open that relationship or account.</p>`;
     panel.scrollTop = 0;
     const btn = document.getElementById("recenter");
     if (btn) btn.addEventListener("click", () => recenter(node.uuid));
@@ -192,20 +249,10 @@
   // position (and pin) when the graph is filtered, deepened or recentered.
   const nodeCache = new Map();
 
+  // The server has already filtered the graph (#89).
   function visibleData() {
-    let nodes = data.nodes.filter((n) => n.uuid === center || !hidden.has(n.type));
-    let ids = new Set(nodes.map((n) => n.uuid));
-    const edges = data.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
-    // Drop nodes left with no visible connection (they were reached through
-    // a hidden type).
-    if (!isProjectGraph()) {
-      const linked = new Set([center]);
-      edges.forEach((e) => {
-        linked.add(e.source);
-        linked.add(e.target);
-      });
-      nodes = nodes.filter((n) => linked.has(n.uuid));
-    }
+    const nodes = data.nodes;
+    const edges = data.edges;
     return {
       nodes: nodes.map((n) => {
         const cached = nodeCache.get(n.uuid);
@@ -421,19 +468,22 @@
     });
 
     link = link
-      .data(edges, (d) => d.uuid || `${d.source}|${d.kind}|${d.target}`)
+      .data(edges, edgeKey)
       .join((enter) => {
         const g = enter.append("g");
         // Undirected relationships (married_to, sibling_of...) get no arrowhead.
         g.append("line").attr("marker-end", (d) => (d.undirected ? null : "url(#arrow)"));
         // Wide transparent line: an easier target than the 1.5px stroke.
         g.append("line").attr("class", "hit");
-        g.append("text").text((d) => d.kind.replaceAll("_", " "));
-        g.append("title").text((d) => (d.uuid ? `${d.kind} (open relationship)` : d.kind));
-        g.filter((d) => d.uuid).on("click", (e, d) => (window.location = `${prefix}/relationships/${d.uuid}`));
+        g.append("text").text(edgeLabel);
+        g.append("title").text((d) => (d.uuid ? `${edgeLabel(d)} (open ${d.element_type})` : edgeLabel(d)));
+        g.filter((d) => d.uuid).on("click", (e, d) => (window.location = edgeUrl(d)));
         return g;
       })
-      .attr("class", (d) => "edge" + (d.uuid ? " is-relationship" : ""));
+      .attr(
+        "class",
+        (d) => "edge" + (d.uuid ? " is-linked" : "") + (d.element_type === "account" ? " is-account" : "")
+      );
 
     node = node
       .data(nodes, (d) => d.uuid)
@@ -482,10 +532,8 @@
     const shown = nodes.find((n) => n.uuid === selected) || nodes.find((n) => n.uuid === center);
     if (shown) showPanel(shown, true);
 
-    const hiddenCount = data.nodes.length - nodes.length;
     statusEl.textContent =
       `${nodes.length} nodes, ${edges.length} links` +
-      (hiddenCount ? `, ${hiddenCount} hidden by the type filter` : "") +
       (data.truncated ? ". The graph was cut off at its size limit; lower the depth to see all of it." : ".");
 
     tableEl.innerHTML =
@@ -494,12 +542,18 @@
         .map((e) => {
           const s = byId.get(e.source.uuid || e.source);
           const t = byId.get(e.target.uuid || e.target);
-          const kind = e.uuid ? `<a href="${prefix}/relationships/${e.uuid}">${esc(e.kind)}</a>` : esc(e.kind);
+          const kind = e.uuid ? `<a href="${edgeUrl(e)}">${esc(edgeLabel(e))}</a>` : esc(edgeLabel(e));
           return `<tr><td><a href="${urlFor(s)}">${esc(nameOf(s))}</a></td><td>${kind}</td><td><a href="${urlFor(t)}">${esc(nameOf(t))}</a></td></tr>`;
         })
         .join("") +
       "</tbody></table>";
   }
+
+  // Edges: a relationship, an account (owner to platform) or a direct link.
+  const endId = (end) => (end && typeof end === "object" ? end.uuid : end);
+  const edgeKey = (d) => `${d.uuid || ""}|${endId(d.source)}|${d.kind}|${endId(d.target)}`;
+  const edgeLabel = (d) => d.label || d.kind.replaceAll("_", " ");
+  const edgeUrl = (d) => `${prefix}/${d.element_type === "account" ? "accounts" : "relationships"}/${d.uuid}`;
 
   function recenter(uuid) {
     markDirty();
@@ -571,7 +625,9 @@
       center_uuid: center,
       depth,
       settings: {
-        hidden_types: [...hidden],
+        hidden_types: [...filters.types],
+        hidden_classes: [...filters.classes],
+        hidden_kinds: [...filters.kinds],
         layout,
         spacing,
         edge_labels: labelsEl.checked,
@@ -592,8 +648,8 @@
   // saved nodes where they were and any new ones laid out around them.
   function applyView(view, push) {
     const s = view.settings;
-    hidden = new Set(s.hidden_types);
-    toggles.forEach((box) => (box.checked = !hidden.has(box.value)));
+    filters = toFilters({ types: s.hidden_types, classes: s.hidden_classes, kinds: s.hidden_kinds });
+    showFilters();
     layout = s.layout;
     layoutEl.value = layout;
     spacing = s.spacing;
