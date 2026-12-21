@@ -177,7 +177,7 @@ nothing is fetched from a CDN.
   one of its projects (a selector appears if it's in several). The graph of
   a project shows all of its members; projects are never nodes. Nodes are
   entities: people, organizations, places, events, webpages, platforms and
-  unknowns. An account is a dashed line from its owner to its platform,
+  unknowns. An account is a line from its owner to its platform,
   labelled with its username; identifiers and data files aren't drawn. A
   relationship to an account is drawn on the account's ends: "uses" goes to
   its platform (labelled "uses <username>"), any other kind to its owner.

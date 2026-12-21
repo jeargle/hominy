@@ -301,8 +301,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 #graph .edge line.hit { stroke: transparent; stroke-width: 12px; }
 #graph .edge.is-linked { cursor: pointer; }
 #graph .edge.is-linked:hover line:not(.hit) { stroke: var(--text); }
-/* Account edges (owner to platform, #89) are dashed. */
-#graph .edge.is-account line:not(.hit) { stroke-dasharray: 5 3; }
 /* The halo keeps stacked labels (#62) readable where their line runs through them. */
 #graph .edge text {
   font-size: 10px; fill: var(--muted); text-anchor: middle; pointer-events: none;
