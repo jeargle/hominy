@@ -10,6 +10,7 @@ from hominy.identifier.models import Identifier
 from hominy.main import api as base
 from hominy.organization.models import Organization
 from hominy.person.models import Person
+from hominy.unknown.models import Unknown
 from hominy.webpage import schemas
 from hominy.webpage.models import Account, Platform, Webpage
 
@@ -139,22 +140,47 @@ ACCOUNT = base.Resource(
         "identifier_uuid": ("identifier", Identifier),
         "person_uuid": ("person", Person),
         "organization_uuid": ("organization", Organization),
+        "unknown_owner_uuid": ("unknown_owner", Unknown),
+        "unknown_platform_uuid": ("unknown_platform", Unknown),
     },
+    check=lambda session, account: _check_account(account),
 )
+
+
+def _check_account(account: Account) -> None:
+    """An unknown owner stands in for a person or organization owner, and an
+    unknown platform for a platform, so neither goes with a known one."""
+    if account.unknown_owner is not None and (
+        account.person is not None or account.organization is not None
+    ):
+        raise base.InvalidValueError(
+            "an account's owner is either known (a person or organization) "
+            "or an unknown, not both"
+        )
+    if account.platform is not None and account.unknown_platform is not None:
+        raise base.InvalidValueError(
+            "an account is on one platform: a known one or an unknown one, not both"
+        )
 
 
 def _account_owner(
     session: Session, values: dict, account: Account | None
-) -> Person | Organization | None:
+) -> Person | Organization | Unknown | None:
     """The owner the account will have once ``values`` are applied."""
-    for key, model in (("person_uuid", Person), ("organization_uuid", Organization)):
+    keys = (
+        ("person_uuid", Person, "person"),
+        ("organization_uuid", Organization, "organization"),
+        ("unknown_owner_uuid", Unknown, "unknown_owner"),
+    )
+    for key, model, _attr in keys:
         if values.get(key) is not None:
             return base.get_element(session, model, values[key])
     if account is None:
         return None
-    person = account.person if "person_uuid" not in values else None
-    organization = account.organization if "organization_uuid" not in values else None
-    return person or organization or (account if account.id else None)
+    for key, _model, attr in keys:
+        if key not in values and getattr(account, attr) is not None:
+            return getattr(account, attr)
+    return account if account.id else None
 
 
 def _account_values(

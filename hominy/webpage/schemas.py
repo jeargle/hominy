@@ -46,6 +46,16 @@ class AccountIn(ElementIn):
     )
     person_uuid: UUID | None = None
     organization_uuid: UUID | None = None
+    unknown_owner_uuid: UUID | None = Field(
+        None,
+        description="An Unknown standing for an owner not yet identified "
+        "(instead of person_uuid or organization_uuid)",
+    )
+    unknown_platform_uuid: UUID | None = Field(
+        None,
+        description="An Unknown standing for a platform not yet identified "
+        "(instead of platform_uuid)",
+    )
 
 
 class AccountRead(ElementRead):
@@ -53,3 +63,5 @@ class AccountRead(ElementRead):
     identifier_uuid: RefUUID = Field(None, validation_alias="identifier")
     person_uuid: RefUUID = Field(None, validation_alias="person")
     organization_uuid: RefUUID = Field(None, validation_alias="organization")
+    unknown_owner_uuid: RefUUID = Field(None, validation_alias="unknown_owner")
+    unknown_platform_uuid: RefUUID = Field(None, validation_alias="unknown_platform")

@@ -38,6 +38,7 @@ hominy-example = "hominy.importer.examples:main"
 hominy-admin = "hominy.user.cli:main"
 hominy-mine = "hominy.mining.cli:main"
 hominy-crawl = "hominy.mining.crawl_cli:main"
+hominy-unknowns = "hominy.unknown.cli:main"
 
 [dependency-groups]
 dev = [

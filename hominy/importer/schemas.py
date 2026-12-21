@@ -12,3 +12,5 @@ class ImportResult(BaseModel):
     platforms_created: int
     account_uuids: list[UUID]
     identifier_uuids: list[UUID]
+    #: Unknown owners of the accounts (imports without a person, #88).
+    unknown_uuids: list[UUID] = []

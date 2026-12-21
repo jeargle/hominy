@@ -130,7 +130,11 @@ def owners_of(session: Session, identifier: Identifier) -> list[Element]:
         for rel in rels
     ]
     for account in identifier.accounts:
-        owners += [o for o in (account.person, account.organization) if o]
+        owners += [
+            o
+            for o in (account.person, account.organization, account.unknown_owner)
+            if o
+        ]
     return list(dict.fromkeys(owners))
 
 

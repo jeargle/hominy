@@ -15,6 +15,9 @@
   ``keep`` now holds are merged too.
 
 Both must be of the same type; projects and relationships can't be merged.
+The exception is an Unknown (#88): merged with an element of a known type,
+it's first converted to that type (``hominy.unknown.api.stage_convert``),
+so an Unknown can be resolved into whatever it turned out to be.
 """
 
 from uuid import UUID
@@ -51,6 +54,8 @@ def stage_merge(session: Session, keep: Element, drop: Element) -> None:
 
     if keep.id == drop.id:
         raise base.InvalidValueError("can't merge an element with itself")
+    if keep.type != drop.type and "unknown" in (keep.type, drop.type):
+        keep, drop = _resolve_unknown(session, keep, drop)
     if keep.type != drop.type:
         raise base.InvalidValueError(
             f"can't merge a {drop.type} into a {keep.type}: they must be the same type"
@@ -78,6 +83,22 @@ def stage_merge(session: Session, keep: Element, drop: Element) -> None:
         _add_names(session, keep, names)
         _merge_identifiers(session, keep)
     base._check(session, None, keep)
+
+
+def _resolve_unknown(
+    session: Session, keep: Element, drop: Element
+) -> tuple[Element, Element]:
+    """Convert whichever of the two is an Unknown to the other's type, and
+    return both, reloaded."""
+    from hominy.unknown.api import stage_convert
+
+    keep_uuid, drop_uuid = keep.uuid, drop.uuid
+    unknown, known = (keep, drop) if keep.type == "unknown" else (drop, keep)
+    stage_convert(session, unknown, known.type)
+    return (
+        base.get_element(session, Element, keep_uuid),
+        base.get_element(session, Element, drop_uuid),
+    )
 
 
 def _fill_fields(keep: Element, drop: Element) -> None:

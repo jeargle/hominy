@@ -42,6 +42,19 @@ ANY = frozenset(
 )
 
 
+#: The entity types (#39). An Unknown (#88) stands for one of them, so it can
+#: be at any end that takes at least one entity type.
+ENTITIES = frozenset(
+    {"person", "organization", "place", "event", "webpage", "platform"}
+)
+UNKNOWN = "unknown"
+
+
+def with_unknown(types: frozenset[str]) -> frozenset[str]:
+    """``types``, plus Unknown if they include an entity type."""
+    return types | {UNKNOWN} if types & ENTITIES else types
+
+
 @dataclass(frozen=True)
 class Kind:
     """``from_types --kind--> to_types``. An undirected kind reads the same
@@ -55,11 +68,12 @@ class Kind:
     description: str | None = None
 
     def allows(self, from_type: str, to_type: str) -> bool:
-        return from_type in self.from_types and to_type in self.to_types
+        return from_type in self.end_types("from") and to_type in self.end_types("to")
 
     def end_types(self, end: str) -> frozenset[str]:
-        """The types allowed at one end, ``"from"`` or ``"to"``."""
-        return self.from_types if end == "from" else self.to_types
+        """The types allowed at one end, ``"from"`` or ``"to"``: those the
+        kind names, plus Unknown wherever an entity type is allowed."""
+        return with_unknown(self.from_types if end == "from" else self.to_types)
 
 
 def _undirected(name: str, types: frozenset[str]) -> Kind:

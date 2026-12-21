@@ -17,6 +17,11 @@ person (or for accounts with no owner, without a person), but never taken
 over from someone else's accounts: people only share an identifier node when
 there's evidence they share it.
 
+Without a person, the accounts of one username get an Unknown owner (#88):
+one placeholder for whoever is behind that username, shared by its accounts
+and reused across imports. Importing again for a person makes that person
+the owner instead, and deletes the Unknown if nothing else hangs off it.
+
     from hominy.importer.api import import_maigret
 
     with SessionLocal() as session, open("report_jd.json") as f:
@@ -41,6 +46,7 @@ from hominy.main.models import Element
 from hominy.person.models import Person
 from hominy.project.api import add_members
 from hominy.project.models import Project
+from hominy.unknown.models import Unknown
 from hominy.webpage.api import find_or_create_platform
 from hominy.webpage.models import Account, Platform
 
@@ -83,6 +89,44 @@ class _Import:
     accounts: list[Account] = field(default_factory=list)
 
     identifiers: dict[str, Identifier] = field(default_factory=dict)
+    #: The Unknown owner of each username's accounts (imports without a person).
+    unknowns: dict[str, Unknown] = field(default_factory=dict)
+    #: Unknowns that lost accounts to the person; deleted if left bare.
+    replaced: list[Unknown] = field(default_factory=list)
+
+    def unknown_owner(self, value: str, identifier: Identifier) -> Unknown:
+        """The Unknown standing for whoever is behind username ``value``:
+        one already owning an account with this identifier in the project,
+        or a new one."""
+        if value not in self.unknowns:
+            from hominy.project.models import project_element as pe
+
+            accounts = Account.__table__
+            unknown = self.session.scalar(
+                select(Unknown)
+                .where(
+                    Unknown.id.in_(
+                        select(accounts.c.unknown_owner_id).where(
+                            accounts.c.identifier_id == identifier.id
+                        )
+                    ),
+                    Unknown.id.in_(
+                        select(pe.c.element_id).where(
+                            pe.c.project_id == self.project.id
+                        )
+                    ),
+                )
+                .order_by(Unknown.id)
+            )
+            if unknown is None:
+                unknown = Unknown(
+                    description=f"Whoever uses the username {value!r} "
+                    f"(found by {self.tool})",
+                    projects=[self.project],
+                )
+                self.session.add(unknown)
+            self.unknowns[value] = unknown
+        return self.unknowns[value]
 
     def seed(self, found: list[Found]) -> None:
         """Reuse the username identifiers of accounts this person (or nobody,
@@ -166,7 +210,17 @@ class _Import:
         elif not account.url:
             account.url = found.url_user
         if self.person is not None and account.person is None:
+            if account.unknown_owner is not None:
+                self.replaced.append(account.unknown_owner)
+                account.unknown_owner = None
             account.person = self.person
+        elif (
+            self.person is None
+            and account.person is None
+            and account.organization is None
+            and account.unknown_owner is None
+        ):
+            account.unknown_owner = self.unknown_owner(value, account.identifier)
 
         description = f"Found by {self.tool}"
         if found.extra:
@@ -181,8 +235,14 @@ class _Import:
         )
         self.accounts.append(account)
         self.touched += [platform, identifier, account]
+        if account.unknown_owner is not None:
+            self.touched.append(account.unknown_owner)
 
     def finish(self) -> dict:
+        self.session.flush()
+        for unknown in dict.fromkeys(self.replaced):
+            if _bare(self.session, unknown):
+                self.session.delete(unknown)
         touched = list(dict.fromkeys(self.touched))
         add_members(self.project, touched)
         base.save(self.session, None, *touched)
@@ -195,7 +255,33 @@ class _Import:
             "platforms_created": self.platforms_created,
             "account_uuids": [a.uuid for a in accounts],
             "identifier_uuids": [i.uuid for i in identifiers],
+            "unknown_uuids": list(
+                dict.fromkeys(a.unknown_owner.uuid for a in accounts if a.unknown_owner)
+            ),
         }
+
+
+def _bare(session: Session, unknown: Unknown) -> bool:
+    """Whether nothing hangs off an Unknown: no accounts, relationships,
+    notes, sources or data files."""
+    from hominy.relationship.models import Relationship
+
+    session.refresh(unknown)
+    linked = session.scalar(
+        select(func.count())
+        .select_from(Relationship)
+        .where(
+            (Relationship.from_id == unknown.id) | (Relationship.to_id == unknown.id)
+        )
+    )
+    return not (
+        linked
+        or unknown.owned_accounts
+        or unknown.hosted_accounts
+        or unknown.notes
+        or unknown.sources
+        or unknown.datafiles
+    )
 
 
 def _start(

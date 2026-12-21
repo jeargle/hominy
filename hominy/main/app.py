@@ -33,6 +33,7 @@ from hominy.relationship.app import router as relationship_router
 from hominy.ui.app import STATIC_DIR, ProjectScope
 from hominy.ui.app import router as ui_router
 from hominy.ui.proposals import router as ui_proposals_router
+from hominy.unknown.app import router as unknown_router
 from hominy.user.web import add_auth_handlers, public_router, require_user
 from hominy.user.web import router as user_router
 from hominy.webpage.app import router as webpage_router
@@ -215,6 +216,7 @@ api_router = APIRouter(prefix="/api")
 for router in [
     place_router,
     event_router,
+    unknown_router,
     webpage_router,
     organization_router,
     person_router,

@@ -66,13 +66,36 @@
 {% endif %}
 <div class="add-linked">
   <span class="muted">Add linked:</span>
-  {% for t in TYPES if t.type in ("person", "organization", "place", "event", "identifier", "account", "webpage", "datafile") %}
+  {% for t in TYPES if t.type in ("person", "organization", "place", "event", "unknown", "identifier", "account", "webpage", "datafile") %}
   <a class="button small" href="{{ prefix }}/{{ t.plural }}/new?link={{ uuid }}" hx-get="{{ prefix }}/{{ t.plural }}/new?link={{ uuid }}" hx-target="#dialog">{{ t.label }}</a>
   {% endfor %}
 </div>
 
 <div class="columns">
   <div class="main-col">
+    {% if resolve is defined %}
+    <section class="box" id="resolve">
+      <h2>Resolve</h2>
+      <p class="muted">An unknown is a placeholder for something not yet identified: a target for further searches. Once you know what it is, make it that type (it keeps its links, notes and sources), or merge it into the element it turned out to be.</p>
+      {% if resolve.owned %}<p>Owner of {% for a in resolve.owned %}<a href="{{ element_url(a) }}">{{ label_of(a) }}</a>{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
+      {% if resolve.hosted %}<p>Platform of {% for a in resolve.hosted %}<a href="{{ element_url(a) }}">{{ label_of(a) }}</a>{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
+      <form method="post" action="{{ element_url(record) }}/convert" class="inline">
+        <label>It's a
+          <select name="type" required>
+            {% for t, problem in resolve.types %}
+            <option value="{{ t.type }}"{% if problem %} disabled title="{{ problem }}"{% endif %}>{{ t.label.lower() }}{% if problem %} (not possible){% endif %}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button>Convert</button>
+      </form>
+      <form method="post" action="{{ element_url(record) }}/merge" class="merge-into">
+        <p>It's the same as:</p>
+        {% with field="keep_uuid", current=none, scope=resolve.scope, only_types=resolve.only_types, label="the element it turned out to be" %}{% include "_picker.html" %}{% endwith %}
+        <button>Merge into it</button>
+      </form>
+    </section>
+    {% endif %}
     <section class="box">
       <h2>Details</h2>
       <dl class="fields">
