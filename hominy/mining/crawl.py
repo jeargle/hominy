@@ -542,7 +542,9 @@ def seed_urls(session, subjects, project) -> list[str]:
                 found.setdefault(member.id, member)
             continue
         found.setdefault(subject.id, subject)
-        graph = request_graph(session, subject.uuid, depth=1, project_uuid=project.uuid)
+        graph = request_graph(
+            session, subject.uuid, depth=1, project_uuid=project.uuid, raw=True
+        )
         for node in graph["nodes"]:
             if node["type"] in SEED_TYPES:
                 element = get_element(session, Element, node["uuid"])

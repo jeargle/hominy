@@ -88,31 +88,34 @@ def sample(session, project):
 
 
 def test_request_graph(session, sample, project):
+    """Nodes are entities; the account is an edge from its owner to its
+    platform, and the email isn't drawn."""
     jd = sample["jd"]["uuid"]
     graph = request_graph(session, jd)
     nodes = {n["uuid"]: n for n in graph["nodes"]}
     assert graph["center"] == jd
     assert graph["project"] == project  # jd's first project
     assert nodes[jd]["depth"] == 0
-    assert set(nodes) == {
-        jd,
-        sample["acme"]["uuid"],
-        sample["email"]["uuid"],
-        sample["account"]["uuid"],
-    }
+    github = sample["github"]["uuid"]
+    assert set(nodes) == {jd, sample["acme"]["uuid"], github}
+    assert nodes[github]["depth"] == 1
     edges = {(e["source"], e["kind"], e["target"]): e for e in graph["edges"]}
-    assert (
-        edges[(jd, "uses", sample["email"]["uuid"])]["uuid"] == sample["uses"]["uuid"]
-    )
-    assert edges[(jd, "has_account", sample["account"]["uuid"])]["uuid"] is None
+    account = edges[(jd, "account", github)]
+    assert account["uuid"] == sample["account"]["uuid"]
+    assert account["element_type"] == "account"
+    assert account["label"] == "jdoe"
+    works = edges[(jd, "works_for", sample["acme"]["uuid"])]
+    assert works["uuid"] == sample["works"]["uuid"]
+    assert works["element_type"] == "relationship"
+    assert works["label"] == "works for"
     assert not graph["truncated"]
 
-    # Two steps out reaches the account's platform and username.
-    deeper = {
-        n["uuid"]: n["depth"] for n in request_graph(session, jd, depth=2)["nodes"]
-    }
-    assert deeper[sample["github"]["uuid"]] == 2
+    # The raw graph has every element and link.
+    raw = request_graph(session, jd, depth=2, raw=True)
+    deeper = {n["uuid"]: n["depth"] for n in raw["nodes"]}
+    assert deeper[github] == 2
     assert deeper[sample["account"]["uuid"]] == 1
+    assert deeper[sample["email"]["uuid"]] == 1
 
 
 def test_graph_stays_in_one_project(session, sample, project):
@@ -124,11 +127,13 @@ def test_graph_stays_in_one_project(session, sample, project):
     # A project's graph is all of its members; the project isn't a node.
     whole = request_graph(session, project)
     assert whole["center"] == whole["project"] == project
-    assert {n["uuid"] for n in whole["nodes"]} == set(
-        request_project(session, project)["element_uuids"]
-    )
+    assert {n["uuid"] for n in whole["nodes"]} == {
+        sample["jd"]["uuid"],
+        sample["acme"]["uuid"],
+        sample["github"]["uuid"],
+    }  # entities only: no account, no email
     assert {n["depth"] for n in whole["nodes"]} == {0}
-    assert len(whole["edges"]) == 5  # 2 relationships, 3 account links
+    assert len(whole["edges"]) == 2  # works_for and the account
     with pytest.raises(InvalidValueError):
         request_graph(session, sample["acme"]["uuid"], project_uuid=case)
 
@@ -161,7 +166,8 @@ def test_graph_api(client, session, sample):
     url = f"/api/elements/{sample['jd']['uuid']}/graph?depth=2"
     body = client.get(url).json()
     assert body["center"] == str(sample["jd"]["uuid"])
-    assert len(body["nodes"]) == 6
+    assert len(body["nodes"]) == 3
+    assert len(client.get(url + "&raw=true").json()["nodes"]) == 6
     assert body["project"] is not None
     url = f"/api/elements/{sample['jd']['uuid']}/graph?project={sample['case']['uuid']}"
     assert len(client.get(url).json()["nodes"]) == 1

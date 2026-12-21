@@ -118,8 +118,14 @@ class GraphNode(BaseModel):
 class GraphEdge(BaseModel):
     source: UUID
     target: UUID
-    kind: str
-    uuid: UUID | None = Field(None, description="The Relationship, if the edge is one")
+    kind: str = Field(description="Relationship kind, 'account', or a direct link")
+    label: str = Field("", description="What to show on the edge")
+    uuid: UUID | None = Field(
+        None, description="The Relationship or Account the edge stands for"
+    )
+    element_type: str | None = Field(
+        None, description="'relationship' or 'account', with uuid"
+    )
     undirected: bool = Field(False, description="The edge has no direction")
 
 

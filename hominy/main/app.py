@@ -85,11 +85,43 @@ def get_graph(
         UUID | None,
         Query(description="Project to stay inside (default: the element's first)"),
     ] = None,
+    types: Annotated[
+        str | None,
+        Query(description="Node types to show, comma-separated (default: all)"),
+    ] = None,
+    hide_classes: Annotated[
+        str,
+        Query(
+            description="Relationship classes whose edges to hide, comma-separated "
+            "('other': kinds in no class; 'account': account edges)"
+        ),
+    ] = "",
+    hide_kinds: Annotated[
+        str, Query(description="Edge kinds to hide, comma-separated")
+    ] = "",
+    raw: Annotated[
+        bool,
+        Query(description="Every element a node and every link an edge, unfiltered"),
+    ] = False,
 ):
     """Nodes and edges around an element, ``depth`` steps out, inside one
-    project. The graph of a project is all of its members."""
+    project. The graph of a project is all of its members. Nodes are
+    entities and accounts are edges (owner to platform); see
+    ``hominy.main.graph``."""
+
+    def split(value: str | None) -> list[str] | None:
+        return None if value is None else [v for v in value.split(",") if v]
+
     return api.request_graph(
-        session, uuid, depth=depth, max_nodes=max_nodes, project_uuid=project
+        session,
+        uuid,
+        depth=depth,
+        max_nodes=max_nodes,
+        project_uuid=project,
+        types=split(types),
+        hidden_classes=split(hide_classes),
+        hidden_kinds=split(hide_kinds),
+        raw=raw,
     )
 
 

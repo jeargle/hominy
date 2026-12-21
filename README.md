@@ -175,13 +175,24 @@ nothing is fetched from a CDN.
 - **Search** (`/search`) across names and identifier values.
 - **Graph** (`/graph/<uuid>`): the connections around an element, inside
   one of its projects (a selector appears if it's in several). The graph of
-  a project shows all of its members; projects are never nodes. Click a
-  node to see its details, double-click it to center on it, choose how many
-  steps out to show, and turn element types and link labels on or off.
+  a project shows all of its members; projects are never nodes. Nodes are
+  entities: people, organizations, places, events, webpages, platforms and
+  unknowns. An account is a dashed line from its owner to its platform,
+  labelled with its username; identifiers and data files aren't drawn. A
+  relationship to an account is drawn on the account's ends: "uses" goes to
+  its platform (labelled "uses <username>"), any other kind to its owner.
+  Click a node to see its details, double-click it to center on it, choose
+  how many steps out to show, and turn node types, links and link labels on
+  or off. **Links** has a checkbox per relationship class, plus *Other*
+  (kinds in no class, and links such as a platform's organization) and
+  *Accounts*; the arrow next to one lists its kinds, each with its own
+  checkbox. A kind in two classes shows while either class is on. The
+  filters are applied by the server, so depth counts steps between the
+  nodes shown and a hidden type leaves nothing stranded behind it.
   Dragging a node moves it without changing the center. In the default
   force layout nodes keep arranging themselves; the fixed layout leaves
   every node where it settled or was dropped, and only lays out nodes that
-  are newly added (a new center, more depth, a type turned back on).
+  are newly added (a new center, more depth, a filter turned back on).
   Spacing stretches the layout for dense graphs. Its data comes from
   `GET /api/elements/<uuid>/graph?project=<uuid>`.
   **Saved views** keep a graph as you've arranged it: *Save as new view*
@@ -346,9 +357,14 @@ Another project keeps its own copies.
 
 `request_graph(session, uuid, depth=1, project_uuid=None)` in
 `hominy.main.api` returns the neighbourhood of an element as `nodes` and
-`edges`, following relationships and the direct links between elements
-(account to platform, username, person or organization; platform to
-organization; organization to its webpages; data file to elements). It stays
+`edges`, as the graph page shows it (see `hominy.main.graph`): entity nodes,
+with relationships, accounts (owner to platform) and the direct links
+between entities (platform to organization, organization to its webpages)
+as edges. `types=[...]` limits the node types, and `hidden_classes=[...]`
+(`other`, `account` or a relationship class) and `hidden_kinds=[...]` hide
+edges. `raw=True` gives every element and link instead (account to
+platform, username, person or organization; data file to elements...),
+unfiltered. It stays
 inside one project: `project_uuid`, or the element's first project. The graph
 of a project is all of its members and the links between them; projects and
 relationships are never nodes. Saved graph views live in
@@ -677,8 +693,10 @@ Also:
 - `GET /api/elements?q=&type=&project=&identifier=` searches all elements
 - `GET /api/elements/<uuid>` returns any element's common fields
 - `GET /api/elements/<uuid>/graph?depth=1&project=<uuid>` returns the nodes
-  and edges around an element inside one project (relationships, plus direct
-  links such as account to platform); for a project, all of its members
+  and edges around an element inside one project, as the graph page shows
+  them (entities, with accounts as edges); for a project, all of its
+  members. `types=person,organization`, `hide_classes=family,account` and
+  `hide_kinds=works_for` filter it; `raw=true` gives every element and link
 - `GET`/`POST /api/projects/<uuid>/views` lists or saves a project's graph
   views; `GET`/`PATCH`/`DELETE /api/projects/<uuid>/views/<view uuid>`
   reads, updates (any fields: rename, or save the graph again) or deletes
