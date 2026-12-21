@@ -178,7 +178,10 @@ nothing is fetched from a CDN.
   a project shows all of its members; projects are never nodes. Nodes are
   entities: people, organizations, places, events, webpages, platforms and
   unknowns. An account is a line from its owner to its platform,
-  labelled with its username; identifiers and data files aren't drawn. A
+  labelled with its username; identifiers and data files aren't drawn
+  (they're listed in the side panel, and on details pages under
+  *Identifiers and accounts* and *Data files*, where an identifier whose
+  value others share is flagged "N others have this value"). A
   relationship to an account is drawn on the account's ends: "uses" goes to
   its platform (labelled "uses <username>"), any other kind to its owner.
   Click a node to see its details, double-click it to center on it, choose
@@ -697,6 +700,9 @@ Also:
   them (entities, with accounts as edges); for a project, all of its
   members. `types=person,organization`, `hide_classes=family,account` and
   `hide_kinds=works_for` filter it; `raw=true` gives every element and link
+- `GET /api/elements/<uuid>/metadata?project=<uuid>` lists an element's
+  identifiers (with how many others share each value), accounts (owned, or
+  linked by a relationship, with their platforms) and data files
 - `GET`/`POST /api/projects/<uuid>/views` lists or saves a project's graph
   views; `GET`/`PATCH`/`DELETE /api/projects/<uuid>/views/<view uuid>`
   reads, updates (any fields: rename, or save the graph again) or deletes
