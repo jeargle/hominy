@@ -4,6 +4,8 @@
 // the project's members (the project itself isn't a node).
 // Click a node to see its details, double-click it to center on it, drag to
 // move it; click a relationship edge to open it.
+// Shift-click nodes, or shift-drag a rectangle over them, to select several:
+// dragging one of them moves them all (#94).
 // Redraws are incremental: nodes already on screen keep their positions, and
 // only new nodes are laid out. "Fixed" layout pins every node once it has
 // settled, so manual placements stay where they were dropped.
@@ -45,7 +47,10 @@
   let project = cfg.project; // uuid of the project the graph is in
   const isProjectGraph = () => center === project;
   let data = null;
-  let selected = null; // uuid of the node shown in the side panel
+  let selected = null; // uuid of the node shown in the side panel; null for a group
+  // The uuids the user has selected (#94). Empty after a load: the center is
+  // shown then, but it only joins a group if the user picks it.
+  let selection = new Set();
   let visible = { nodes: [], edges: [] };
   let activeView = null; // the saved view last applied or saved (#55)
   let viewDirty = false; // changed since then
@@ -177,6 +182,7 @@
     showControls();
     showScope();
     selected = center;
+    selection = new Set();
     if (push) history.pushState({ center, depth, project }, "", pageUrl());
     draw();
   }
@@ -232,16 +238,72 @@
   }
 
   let panelFor = null; // uuid of the node the panel currently shows
+  const HELP =
+    `<p class="muted">Click a node to see it here, double-click to center on it, drag to move it. ` +
+    `Shift-click nodes, or shift-drag a box around them, to select several and move them together. ` +
+    `Click a labelled line to open that relationship or account.</p>`;
 
-  // Show a node in the side panel. Pressing a node fires both focus and
-  // click, so a second call for the node already shown does nothing unless
-  // `refresh` is set (after a redraw, when its connections may change). The
-  // panel is rendered once, after the details arrive, so it never shows a
+  // Ring the given nodes, or the one in the panel if there are none.
+  function highlight(uuids) {
+    svg.selectAll(".node").classed("is-selected", (d) => (uuids.size ? uuids.has(d.uuid) : d.uuid === selected));
+  }
+
+  // Select exactly these nodes: one shows its details, several are listed,
+  // and none goes back to showing the center.
+  function select(uuids) {
+    selection = new Set(uuids);
+    if (selection.size > 1) return showGroup();
+    const uuid = selection.size ? [...selection][0] : center;
+    const d = visible.nodes.find((n) => n.uuid === uuid);
+    if (d) showPanel(d);
+    else showHelp();
+  }
+
+  function clearPanel(html) {
+    selected = null; // also drops any details still being fetched
+    panelFor = null;
+    panel.innerHTML = html;
+    panel.scrollTop = 0;
+    highlight(selection);
+  }
+  const showHelp = () => clearPanel(HELP);
+
+  function showGroup() {
+    const nodes = visible.nodes
+      .filter((n) => selection.has(n.uuid))
+      .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+    clearPanel(
+      `<h2>${nodes.length} nodes selected</h2><ul class="plain">` +
+        nodes
+          .map(
+            (n) =>
+              `<li><span class="dot type-${esc(n.type)}"></span><a href="#" data-select="${n.uuid}">${esc(nameOf(n))}</a></li>`
+          )
+          .join("") +
+        `</ul><p class="muted">Drag one of these nodes to move them all. Shift-click a node to add or remove it; click one to select only that node.</p>`
+    );
+    linkPanelNodes();
+  }
+
+  // Names in the panel select their node.
+  function linkPanelNodes() {
+    panel.querySelectorAll("[data-select]").forEach((a) =>
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        select([a.dataset.select]);
+      })
+    );
+  }
+
+  // Show a node in the side panel. A keyboard focus and a click can both ask
+  // for the same node, so a second call for the node already shown does
+  // nothing unless `refresh` is set (after a redraw, when its connections may
+  // change). The panel is rendered once, after the details arrive, so it never shows a
   // half-filled state.
   async function showPanel(node, refresh = false) {
     if (!refresh && node.uuid === selected && panelFor === node.uuid) return;
     selected = node.uuid;
-    svg.selectAll(".node").classed("is-selected", (d) => d.uuid === selected);
+    highlight(selection);
     const el = await fetchDetails(node.uuid);
     if (selected !== node.uuid) return; // another node was picked meanwhile
     panelFor = node.uuid;
@@ -272,17 +334,11 @@
       `</p>` +
       metadataHtml(el.metadata) +
       (links.length ? `<h3>Connections shown</h3><ul class="plain">${links.join("")}</ul>` : "") +
-      `<p class="muted">Click a node to see it here, double-click to center on it, drag to move it. Click a labelled line to open that relationship or account.</p>`;
+      HELP;
     panel.scrollTop = 0;
     const btn = document.getElementById("recenter");
     if (btn) btn.addEventListener("click", () => recenter(node.uuid));
-    panel.querySelectorAll("[data-select]").forEach((a) =>
-      a.addEventListener("click", (e) => {
-        e.preventDefault();
-        const n = byId.get(a.dataset.select);
-        if (n) showPanel(n);
-      })
-    );
+    linkPanelNodes();
   }
 
   // Node objects live across redraws, keyed by uuid, so a node keeps its
@@ -377,9 +433,12 @@
   const root = svg.append("g");
   const edgeLayer = root.append("g").attr("class", "edges");
   const nodeLayer = root.append("g").attr("class", "nodes");
+  const lassoBox = root.append("rect").attr("class", "lasso").attr("visibility", "hidden");
   svg.call(
     d3
       .zoom()
+      // d3's default, but shift-dragging draws the lasso instead of panning.
+      .filter((e) => e.type === "wheel" || (!e.ctrlKey && !e.button && !e.shiftKey))
       .scaleExtent([0.2, 4])
       .on("zoom", (e) => root.attr("transform", e.transform))
   ).on("dblclick.zoom", null); // double-click recenters instead
@@ -432,25 +491,67 @@
     node.attr("transform", (d) => `translate(${d.x},${d.y})`);
   }
 
+  // Dragging a selected node moves the whole selection (#94); any other node
+  // moves alone, and becomes the selection. Movement under CLICK_DISTANCE
+  // pixels is a click, so an unsteady click moves nothing.
+  const CLICK_DISTANCE = 4;
   const drag = d3
     .drag()
+    .filter((e) => !e.ctrlKey && !e.button && !e.shiftKey)
+    .clickDistance(CLICK_DISTANCE)
     .on("start", (e, d) => {
       if (!e.active) simulation.alphaTarget(0.3).restart();
-      pin(d);
-      d.dragged = false;
-    })
-    .on("drag", (e, d) => {
-      d.fx = e.x;
-      d.fy = e.y;
-      d.dragged = true;
-    })
-    .on("end", (e, d) => {
-      if (!e.active) simulation.alphaTarget(0);
-      if (d.dragged) markDirty();
-      // Fixed layout keeps the node where it was dropped; force layout lets
-      // it go again (the center always stays pinned).
-      if (!isFixed() && d.uuid !== center) unpin(d);
+      const nodes = selection.has(d.uuid) ? visible.nodes.filter((n) => selection.has(n.uuid)) : [d];
+      nodes.forEach(pin);
+      const from = nodes.map((n) => ({ n, x: n.fx, y: n.fy }));
+      const { x, y } = e;
+      let moved = false;
+      e.on("drag", (e) => {
+        const dx = e.x - x;
+        const dy = e.y - y;
+        if (!moved) {
+          if (Math.hypot(dx, dy) * d3.zoomTransform(svg.node()).k <= CLICK_DISTANCE) return;
+          moved = true;
+          if (!selection.has(d.uuid)) select([d.uuid]);
+        }
+        from.forEach((f) => {
+          f.n.fx = f.x + dx;
+          f.n.fy = f.y + dy;
+        });
+      }).on("end", (e) => {
+        if (!e.active) simulation.alphaTarget(0);
+        if (moved) markDirty();
+        // Fixed layout keeps the nodes where they were dropped; force layout
+        // lets them go again (the center always stays pinned).
+        if (!isFixed()) nodes.forEach((n) => n.uuid !== center && unpin(n));
+      });
     });
+
+  // Shift-drag from anywhere but a node: a rectangle that adds the nodes in
+  // it to the selection. Its corners are in graph coordinates, so zooming and
+  // panning need no conversion.
+  const { toggled, rectBetween, nodesInRect } = window.hominyGraphSelection;
+  svg.call(
+    d3
+      .drag()
+      .container(() => root.node())
+      .filter((e) => e.shiftKey && !e.ctrlKey && !e.button && !e.target.closest(".node"))
+      .on("start", (e) => {
+        const corner = { x: e.x, y: e.y };
+        let union = selection;
+        e.on("drag", (e) => {
+          const rect = rectBetween(corner, e);
+          for (const k in rect) lassoBox.attr(k, rect[k]);
+          lassoBox.attr("visibility", null);
+          union = new Set([...selection, ...nodesInRect(visible.nodes, rect).map((n) => n.uuid)]);
+          highlight(union);
+        }).on("end", () => {
+          lassoBox.attr("visibility", "hidden");
+          if (union.size > selection.size) select(union);
+          else highlight(selection);
+        });
+      })
+  );
 
   // Shift every known node so the center sits at the origin, keeping the
   // layout the user sees (and has arranged) when the center changes.
@@ -517,7 +618,9 @@
         g.append("line").attr("class", "hit");
         g.append("text").text(edgeLabel);
         g.append("title").text((d) => (d.uuid ? `${edgeLabel(d)} (open ${d.element_type})` : edgeLabel(d)));
-        g.filter((d) => d.uuid).on("click", (e, d) => (window.location = edgeUrl(d)));
+        g.filter((d) => d.uuid).on("click", (e, d) => {
+          if (!e.shiftKey) window.location = edgeUrl(d); // shift is for selecting
+        });
         return g;
       })
       .attr(
@@ -536,13 +639,20 @@
         g.append("text").attr("y", 4);
         g.append("title");
         // Click selects (d3-drag swallows the click after a real drag),
-        // double-click recenters. Keyboard: focus selects, Enter recenters.
-        g.on("click", (e, d) => showPanel(d));
+        // shift-click adds or removes, double-click recenters. Keyboard:
+        // focus selects, Enter recenters. Pressing the mouse focuses a node
+        // too, which mustn't undo a group that's about to be dragged.
+        g.on("click", (e, d) => select(e.shiftKey ? toggled(selection, d.uuid) : [d.uuid]));
+        g.on("mousedown", (e) => {
+          if (e.shiftKey) e.preventDefault(); // would select the page's text
+        });
         g.on("dblclick", (e, d) => {
           e.stopPropagation();
-          if (d.uuid !== center) recenter(d.uuid);
+          if (!e.shiftKey && d.uuid !== center) recenter(d.uuid);
         });
-        g.on("focus", (e, d) => showPanel(d));
+        g.on("focus", (e, d) => {
+          if (e.currentTarget.matches(":focus-visible")) select([d.uuid]);
+        });
         g.on("keydown", (e, d) => {
           if (e.key === "Enter" && d.uuid !== center) recenter(d.uuid);
         });
@@ -571,6 +681,7 @@
 
     const shown = nodes.find((n) => n.uuid === selected) || nodes.find((n) => n.uuid === center);
     if (shown) showPanel(shown, true);
+    else showHelp(); // a project graph: its center isn't a node
 
     statusEl.textContent =
       `${nodes.length} nodes, ${edges.length} links` +

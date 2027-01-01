@@ -258,6 +258,7 @@ def test_static_files(client):
         "/static/hominy.css",
         "/static/graph.js",
         "/static/graph-labels.js",
+        "/static/graph-selection.js",
         "/static/vendor/htmx-2.0.11.min.js",
         "/static/vendor/d3-7.9.2.min.js",
     ]:
@@ -311,6 +312,63 @@ def test_graph_stacks_labels_of_parallel_edges():
 def test_graph_page_loads_label_script(client, sample):
     page = client.get(f"/graph/{sample['jd']['uuid']}").text
     assert page.index("/static/graph-labels.js") < page.index("/static/graph.js")
+
+
+GRAPH_SELECTION_JS = GRAPH_LABELS_JS.with_name("graph-selection.js")
+
+
+def run_selection_js(expression):
+    """Evaluate an expression on graph-selection.js's functions in Node."""
+    script = (
+        f"const s = require({json.dumps(str(GRAPH_SELECTION_JS))});"
+        f"console.log(JSON.stringify({expression}));"
+    )
+    result = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, check=True
+    )
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+def test_graph_selection_toggles_nodes():
+    """Shift-clicking adds a node, or takes it out again (#94)."""
+    assert run_selection_js("[...s.toggled(new Set(['a']), 'b')]") == ["a", "b"]
+    assert run_selection_js("[...s.toggled(new Set(['a', 'b']), 'a')]") == ["b"]
+    # The set passed in is left alone.
+    unchanged = (
+        "(() => { const a = new Set(['a']); s.toggled(a, 'b'); return [...a]; })()"
+    )
+    assert run_selection_js(unchanged) == ["a"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+@pytest.mark.parametrize(
+    "corners",
+    [
+        "{x: -10, y: -10}, {x: 20, y: 5}",
+        "{x: 20, y: 5}, {x: -10, y: -10}",
+        "{x: -10, y: 5}, {x: 20, y: -10}",
+    ],
+)
+def test_graph_lasso_picks_nodes_inside(corners):
+    """The lasso takes the nodes inside it, whichever way it's drawn (#94)."""
+    nodes = [
+        {"uuid": "inside", "x": 0, "y": 0},
+        {"uuid": "on the edge", "x": 20, "y": 5},
+        {"uuid": "right of it", "x": 21, "y": 0},
+        {"uuid": "below it", "x": 0, "y": 6},
+        {"uuid": "not placed yet"},
+    ]
+    picked = run_selection_js(
+        f"s.nodesInRect({json.dumps(nodes)}, s.rectBetween({corners}))"
+        ".map((n) => n.uuid)"
+    )
+    assert picked == ["inside", "on the edge"]
+
+
+def test_graph_page_loads_selection_script(client, sample):
+    page = client.get(f"/graph/{sample['jd']['uuid']}").text
+    assert page.index("/static/graph-selection.js") < page.index("/static/graph.js")
 
 
 @pytest.mark.parametrize("t", TYPES, ids=lambda t: t.plural)

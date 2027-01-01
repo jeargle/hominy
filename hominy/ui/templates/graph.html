@@ -91,7 +91,7 @@
 <div class="graph-wrap">
   <svg id="graph" role="img" aria-label="Connections around {{ label_of(element) }}"></svg>
   <aside class="graph-panel" id="graph-panel" aria-live="polite">
-    <p class="muted">Click a node to see its details. Double-click to center on it.</p>
+    <p class="muted">Click a node to see its details. Double-click to center on it. Shift-click nodes, or shift-drag a box around them, to select several.</p>
   </aside>
 </div>
 <p class="muted" id="graph-status"></p>
@@ -103,5 +103,6 @@
   window.HOMINY_GRAPH = {{ graph_meta|tojson }};
 </script>
 <script src="/static/graph-labels.js"></script>
+<script src="/static/graph-selection.js"></script>
 <script src="/static/graph.js"></script>
 {% endblock %}

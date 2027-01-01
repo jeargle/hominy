@@ -192,7 +192,11 @@ nothing is fetched from a CDN.
   checkbox. A kind in two classes shows while either class is on. The
   filters are applied by the server, so depth counts steps between the
   nodes shown and a hidden type leaves nothing stranded behind it.
-  Dragging a node moves it without changing the center. In the default
+  Dragging a node moves it without changing the center. Shift-click nodes,
+  or shift-drag a rectangle around them, to select several: the side panel
+  lists them, and dragging one moves them all. Shift-clicking a selected
+  node takes it out again, and a plain click on any node selects only that
+  one. In the default
   force layout nodes keep arranging themselves; the fixed layout leaves
   every node where it settled or was dropped, and only lays out nodes that
   are newly added (a new center, more depth, a filter turned back on).
@@ -773,7 +777,8 @@ hominy/
   user/          users, logins, login pages (web.py), hominy-admin (cli.py)
   ui/            web interface: app.py (page routes), proposals.py,
                  types.py, forms.py, templates/,
-                 static/ (CSS, graph.js, graph-labels.js, vendored HTMX and d3)
+                 static/ (CSS, graph.js, graph-labels.js,
+                 graph-selection.js, vendored HTMX and d3)
 examples/        example data sets (fictional networks), see examples/README.md
 migrations/      Alembic migrations
 test/            pytest suite
