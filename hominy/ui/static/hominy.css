@@ -335,6 +335,10 @@ main > section { margin-bottom: 1.5rem; }
 #graph .node.is-selected circle { stroke: var(--accent); stroke-width: 3px; }
 .graph-panel h3 { font-size: 0.85rem; color: var(--muted); margin-top: 1rem; }
 .graph-panel ul.plain li { font-size: 0.9rem; }
+#graph .lasso {
+  fill: var(--accent); fill-opacity: 0.1; stroke: var(--accent); stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke; pointer-events: none;
+}
 #graph .node:focus { outline: none; } /* focus selects the node, which shows its own ring */
 
 /* Timeline of the events an element is linked to */
